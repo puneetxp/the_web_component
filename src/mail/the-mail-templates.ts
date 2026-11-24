@@ -38,6 +38,7 @@ import {
  * Events:
  *   the-template-saved      { key, name, subject }
  *   the-template-deleted    { key }
+ *   the-schedule-template   { key, name, subject, sourceType? }
  */
 
 interface SavedTemplateSummary {
@@ -181,7 +182,10 @@ export class TheMailTemplates extends TheElement<State> {
     toggleSample: () => this.set({ renderSample: !this.state.renderSample }),
     toggleCode: () => this.set({ showCode: !this.state.showCode }),
     selectStd: (el: HTMLElement) => this.set({ selectedStdId: el.dataset['id'] || this.state.selectedStdId, error: '' }),
-    saveStd: () => this.saveFields(this.currentStd().fields),
+    saveStd: async () => {
+      await this.saveFields(this.currentStd().fields);
+    },
+    scheduleStd: () => this.saveAndSchedule(this.currentStd().fields, this.currentStd().id === 'std-mca-launch' ? 'MCA' : ''),
     installAll: () => this.installAllStandard(),
     customizeStd: () => {
       const f = this.currentStd().fields;
@@ -217,9 +221,17 @@ export class TheMailTemplates extends TheElement<State> {
       return this.askAi(prompt);
     },
     aiRun: () => this.askAi(this.state.aiPrompt),
-    saveSimple: () => this.saveFields(this.state.simple),
+    saveSimple: async () => {
+      await this.saveFields(this.state.simple);
+    },
+    scheduleSimple: () => this.saveAndSchedule(this.state.simple),
     reloadSaved: () => this.loadSaved(),
     selectSaved: (el: HTMLElement) => this.loadSavedDetail(el.dataset['key'] || ''),
+    scheduleSaved: () => {
+      const d = this.state.savedDetail;
+      if (!d) return;
+      this.emit('the-schedule-template', { key: d.tpl_key, name: d.name, subject: d.subject });
+    },
     deleteSaved: () => this.deleteSaved(this.state.selectedSavedKey),
     sendTest: () => this.sendTest(),
   };
@@ -330,7 +342,7 @@ export class TheMailTemplates extends TheElement<State> {
     }
   }
 
-  private async saveFields(fields: EmailTemplateFields) {
+  private async saveFields(fields: EmailTemplateFields): Promise<string | null> {
     const key = normalizeTemplateKey(fields.key || fields.name, 'custom-template');
     this.set({ busy: `save:${key}`, error: '', notice: '' });
     try {
@@ -343,9 +355,22 @@ export class TheMailTemplates extends TheElement<State> {
       this.emit('the-template-saved', { key, name: fields.name || key, subject: fields.subject });
       this.set({ busy: '', notice: `Saved "${fields.name || key}" (key: ${key}) to the_campaign.` });
       await this.loadSaved();
+      return key;
     } catch (err) {
       this.fail(err);
+      return null;
     }
+  }
+
+  private async saveAndSchedule(fields: EmailTemplateFields, sourceType?: string) {
+    const key = await this.saveFields(fields);
+    if (!key) return;
+    this.emit('the-schedule-template', {
+      key,
+      name: fields.name.trim() || key,
+      subject: fields.subject.trim(),
+      sourceType,
+    });
   }
 
   private async installAllStandard() {
@@ -585,7 +610,8 @@ export class TheMailTemplates extends TheElement<State> {
       .join('');
 
     const actionsHtml = `
-      <button class="primary sm-btn" data-action="saveStd" ${saving ? 'disabled' : ''}>${saving ? 'Saving…' : isCurSaved ? 'Update in Campaign' : 'Save to Campaign'}</button>
+      <button class="primary sm-btn" data-action="scheduleStd" ${saving ? 'disabled' : ''}>${saving ? 'Syncing…' : 'Sync &amp; Schedule Job'}</button>
+      <button class="sm-btn" data-action="saveStd" ${saving ? 'disabled' : ''}>${isCurSaved ? 'Update in Campaign' : 'Save to Campaign'}</button>
       <button class="sm-btn" data-action="customizeStd">Customize in Simple Editor</button>
     `;
 
@@ -624,7 +650,8 @@ export class TheMailTemplates extends TheElement<State> {
     ).join('');
 
     const actionsHtml = `
-      <button class="primary sm-btn" data-action="saveSimple" ${saving ? 'disabled' : ''}>${saving ? 'Saving…' : 'Save Template to Campaign'}</button>
+      <button class="primary sm-btn" data-action="scheduleSimple" ${saving ? 'disabled' : ''}>${saving ? 'Syncing…' : 'Sync &amp; Schedule Job'}</button>
+      <button class="sm-btn" data-action="saveSimple" ${saving ? 'disabled' : ''}>Save Template</button>
       <button class="sm-btn" data-action="resetSimple">Reset Defaults</button>
     `;
 
@@ -712,7 +739,8 @@ export class TheMailTemplates extends TheElement<State> {
 
     const delBusy = s.busy === `del:${s.selectedSavedKey}`;
     const actionsHtml = s.selectedSavedKey
-      ? `<button class="sm-btn bad" data-action="deleteSaved" ${delBusy ? 'disabled' : ''}>${delBusy ? 'Deleting…' : 'Delete Template'}</button>`
+      ? `<button class="primary sm-btn" data-action="scheduleSaved">Schedule Job with Template</button>
+         <button class="sm-btn bad" data-action="deleteSaved" ${delBusy ? 'disabled' : ''}>${delBusy ? 'Deleting…' : 'Delete Template'}</button>`
       : '';
 
     return `

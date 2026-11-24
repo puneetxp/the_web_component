@@ -121,6 +121,24 @@ export class TheMailSchedules extends TheElement<State> {
     await this.load();
   }
 
+  /** Public method for host apps to refresh schedules, templates & lead facets. */
+  public async reload() {
+    await this.load();
+  }
+
+  /** Public method: sync templates from the_campaign and open the New Schedule form pre-filled. */
+  public async openNewSchedule(opts: { template: string; sourceType?: string; category?: string }) {
+    await this.load();
+    this.set({
+      adding: true,
+      template: opts.template || this.state.template,
+      sourceType: opts.sourceType !== undefined ? opts.sourceType : this.state.sourceType,
+      category: opts.category !== undefined ? opts.category : this.state.category,
+      error: '',
+      notice: `Template "${opts.template}" synced from the_campaign. Set your lead filters and window below, then click Create schedule.`,
+    });
+  }
+
   private async load() {
     const api = this.api();
     const [s, t, facets] = await Promise.all([
