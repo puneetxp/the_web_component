@@ -28,6 +28,7 @@ interface Send {
   created_at: string;
 }
 interface EventRow {
+  send_id?: string | null;
   email: string;
   event: string;
   detail: string | null;
@@ -56,12 +57,13 @@ interface State {
 const STATUS: Record<string, string> = { '': 'All', queued: 'Queued', sent: 'Sent', failed: 'Failed', bounced: 'Bounced' };
 const EVENTS: Record<string, string> = {
   '': 'All',
+  delivered: 'Delivered',
+  opened: 'Opened',
+  click: 'Clicked',
   hard_bounce: 'Hard bounce',
   soft_bounce: 'Soft bounce',
   spam: 'Complaint',
   unsubscribed: 'Unsubscribed',
-  opened: 'Opened',
-  click: 'Clicked',
   alert: 'Alerts',
 };
 const REASON: Record<string, string> = {
@@ -132,10 +134,12 @@ export class TheMailLog extends TheElement<State> {
     const api = this.api();
     const base = this.endpoint();
     if (s.tab === 'sends') {
-      const r = await api.get<{ sends: Send[] }>(`${base}/v1/sends${this.qs({ status: s.status, email, limit: '100' })}`);
-      // A searched address: also say at once whether it is blocked.
-      const b = email ? await api.get<{ suppressions: Block[] }>(`${base}/v1/suppressions${this.qs({ email })}`) : null;
-      this.set({ sends: r.sends ?? [], blocked: b ? b.suppressions : s.blocked, busy: false });
+      const [r, ev, b] = await Promise.all([
+        api.get<{ sends: Send[] }>(`${base}/v1/sends${this.qs({ status: s.status, email, limit: '100' })}`),
+        api.get<{ events: EventRow[] }>(`${base}/v1/events${this.qs({ email, limit: '200' })}`).catch(() => ({ events: [] })),
+        email ? api.get<{ suppressions: Block[] }>(`${base}/v1/suppressions${this.qs({ email })}`) : Promise.resolve(null),
+      ]);
+      this.set({ sends: r.sends ?? [], events: ev.events ?? s.events, blocked: b ? b.suppressions : s.blocked, busy: false });
     } else if (s.tab === 'events') {
       const r = await api.get<{ events: EventRow[] }>(`${base}/v1/events${this.qs({ event: s.event, email, limit: '100' })}`);
       this.set({ events: r.events ?? [], busy: false });
@@ -165,6 +169,9 @@ export class TheMailLog extends TheElement<State> {
       .scroll table { min-width: 560px; }
       td:first-child { white-space: nowrap; }
       .st-sent { color: var(--_good); } .st-failed, .st-bounced { color: var(--_bad); } .st-queued { color: var(--_muted); }
+      .trk { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+      .trk .open { color: var(--_good); border-color: color-mix(in srgb, var(--_good) 40%, var(--_border)); }
+      .trk .deliv { color: var(--_link); border-color: color-mix(in srgb, var(--_link) 35%, var(--_border)); }
     `;
   }
 
@@ -206,10 +213,33 @@ export class TheMailLog extends TheElement<State> {
     const list = this.state.sends;
     if (!list) return '<div class="muted">Loading…</div>';
     if (!list.length) return `${this.blockNote()}<div class="muted">No mail found.</div>`;
+    const evs = this.state.events ?? [];
+    const bySend = new Map<string, Set<string>>();
+    const byEmail = new Map<string, Set<string>>();
+    for (const e of evs) {
+      if (e.send_id) {
+        if (!bySend.has(e.send_id)) bySend.set(e.send_id, new Set());
+        bySend.get(e.send_id)!.add(e.event);
+      }
+      if (e.email && e.email !== '-') {
+        const em = e.email.toLowerCase();
+        if (!byEmail.has(em)) byEmail.set(em, new Set());
+        byEmail.get(em)!.add(e.event);
+      }
+    }
+    const trackBadges = (x: Send) => {
+      const set = bySend.get(x.id) ?? (x.status === 'sent' ? byEmail.get(x.email.toLowerCase()) : undefined);
+      if (!set) return '';
+      const out: string[] = [];
+      if (set.has('delivered')) out.push('<span class="chip deliv">delivered</span>');
+      if (set.has('opened')) out.push('<span class="chip open">opened</span>');
+      if (set.has('click') || set.has('clicked')) out.push('<span class="chip open">clicked</span>');
+      return out.length ? `<div class="trk">${out.join('')}</div>` : '';
+    };
     return `${this.blockNote()}<div class="scroll"><table>
-      <thead><tr><th>When</th><th>To</th><th>Template</th><th>Status</th><th>Kind</th></tr></thead><tbody>${
+      <thead><tr><th>When</th><th>To</th><th>Template</th><th>Status &amp; Tracking</th><th>Kind</th></tr></thead><tbody>${
       list.map((x) => `<tr><td>${esc(when(x.status === 'queued' && x.due_at ? x.due_at : x.created_at))}</td><td>${esc(x.email)}</td>
-        <td>${esc(x.template_key)}</td><td class="st-${esc(x.status)}">${esc(x.status)}${x.error ? `<div class="muted">${esc(x.error)}</div>` : ''}</td>
+        <td>${esc(x.template_key)}</td><td class="st-${esc(x.status)}">${esc(x.status)}${trackBadges(x)}${x.error ? `<div class="muted">${esc(x.error)}</div>` : ''}</td>
         <td class="muted">${x.schedule_id ? 'scheduled' : esc(x.purpose)}</td></tr>`).join('')
     }</tbody></table></div>`;
   }
