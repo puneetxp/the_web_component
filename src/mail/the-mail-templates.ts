@@ -490,15 +490,16 @@ export class TheMailTemplates extends TheElement<State> {
   protected view(): string {
     const s = this.state;
     const savedCount = s.savedList?.length ?? 0;
+    const stdCount = s.standards.length || 6;
     return `
 <div class="card stack">
   <div class="row" style="justify-content:space-between">
     <div>
       <h3>Email Templates &amp; Live Look-and-Feel Preview</h3>
-      <div class="muted">Preview 5 standard templates, customize 1 simple template with AI, or inspect saved campaign templates.</div>
+      <div class="muted">Preview ${stdCount} standard templates, customize 1 simple template with AI, or inspect saved campaign templates.</div>
     </div>
     <div class="tabs">
-      <button data-action="tab" data-tab="standard" class="${s.tab === 'standard' ? 'on' : ''}">5 Standard Templates</button>
+      <button data-action="tab" data-tab="standard" class="${s.tab === 'standard' ? 'on' : ''}">${stdCount} Standard Templates</button>
       <button data-action="tab" data-tab="simple" class="${s.tab === 'simple' ? 'on' : ''}">Simple Template + AI</button>
       <button data-action="tab" data-tab="saved" class="${s.tab === 'saved' ? 'on' : ''}">Saved (${savedCount})</button>
     </div>
@@ -590,8 +591,8 @@ export class TheMailTemplates extends TheElement<State> {
 
     return `
 <div class="soft row" style="justify-content:space-between">
-  <div class="muted"><b>5 Standard Templates</b> — preview how each looks &amp; feels, then save individually or install all 5 in one click.</div>
-  <button class="primary sm-btn" data-action="installAll" ${s.busy === 'installAll' ? 'disabled' : ''}>${s.busy === 'installAll' ? 'Installing 5…' : 'Install All 5 Standard Templates'}</button>
+  <div class="muted"><b>${s.standards.length} Standard Templates</b> — preview how each looks &amp; feels, then save individually or install all ${s.standards.length} in one click.</div>
+  <button class="primary sm-btn" data-action="installAll" ${s.busy === 'installAll' ? 'disabled' : ''}>${s.busy === 'installAll' ? `Installing ${s.standards.length}…` : `Install All ${s.standards.length} Standard Templates`}</button>
 </div>
 <div class="split">
   <div class="stack">${cards}</div>
