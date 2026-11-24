@@ -296,29 +296,29 @@ export function buildStandardTemplates(site: SiteBrandConfig): StandardTemplateP
   return [
     {
       id: 'std-gst-welcome',
-      badge: 'Standard 1 • GST',
-      audience: 'Newly Registered GST Businesses',
-      description: 'Warm first-contact welcome for new GSTIN holders introducing GST billing, stock tracking, and instant invoice emails.',
+      badge: 'Standard 1 • GST Billing',
+      audience: 'Growing Businesses & Shops',
+      description: 'Warm first-contact introduction to simple GST billing, stock tracking, and instant customer invoice emails.',
       fields: {
         key: 'std-gst-welcome',
-        name: 'New GST Business Welcome',
+        name: 'GST Billing & Stock Starter',
         tag: 'standard',
         layout: 'branded',
         accentColor: primary,
         brandName: b,
         brandTagline: 'GST Invoicing, Stock Ledger & Business Accounting',
-        subject: 'Congratulations on your GST registration, {{ lead.business_name | default: "your business" }}!',
-        preheader: 'Start sending GST-ready invoices and tracking stock in minutes.',
+        subject: 'Simple GST billing & stock tracking for {{ lead.business_name | default: "your business" }}',
+        preheader: 'Create GST-ready invoices and track stock in minutes.',
         heading: '{{ greeting }},',
         message:
-          'Congratulations on your new GST registration for {{ lead.business_name | default: "your business" }}!\n\n' +
-          `Setting up clean billing from day one saves hours every month when it is time to file returns or share statements with customers. ${b} brings GST invoices, inventory stock ledgers, and customer accounts into one simple workspace.`,
+          'Managing day-to-day GST invoices, stock levels, and customer balances for {{ lead.business_name | default: "your business" }} does not have to take hours every week.\n\n' +
+          `${b} brings GST-ready invoicing, inventory stock ledgers, and customer accounts into one simple workspace designed for Indian businesses.`,
         bullets: [
           'Create GST-compliant invoices with HSN/SAC & automatic tax totals',
           'Auto-update stock quantities on every sale and purchase entry',
           'Email clean receipts directly to your customers',
         ].join('\n'),
-        highlight: 'Quick start: Create your first business book and send a GST invoice in under 3 minutes — no accounting jargon required.',
+        highlight: 'Quick start: Set up your business book and create your first GST invoice in under 3 minutes — no accounting jargon required.',
         buttonText: `Start Free on ${b}`,
         buttonLink: u,
         signoff: `Warm regards,\nTeam ${b}`,
@@ -327,23 +327,23 @@ export function buildStandardTemplates(site: SiteBrandConfig): StandardTemplateP
     },
     {
       id: 'std-mca-launch',
-      badge: 'Standard 2 • MCA / LLP',
-      audience: 'Newly Incorporated Companies & LLPs',
-      description: 'Executive launch-kit email for newly registered Private Limited companies and LLPs needing structured day-one books.',
+      badge: 'Standard 2 • Company / LLP',
+      audience: 'Companies, Startups & LLPs',
+      description: 'Executive overview email for Private Limited companies and LLPs looking for clean, audit-ready billing and books.',
       fields: {
         key: 'std-mca-launch',
-        name: 'New Company / LLP Launch Kit',
+        name: 'Company & LLP Billing Workspace',
         tag: 'standard',
         layout: 'branded',
         accentColor: '#4f46e5',
         brandName: `${b} for Companies`,
-        brandTagline: 'Day-One Billing, Ledgers & Client Management',
-        subject: 'Day-one billing & accounting setup for {{ lead.business_name | default: "your company" }}',
-        preheader: 'Keep invoices, client ledgers, and expense records audit-ready from day one.',
+        brandTagline: 'Structured Billing, Ledgers & Client Management',
+        subject: 'Structured billing & ledgers for {{ lead.business_name | default: "your company" }}',
+        preheader: 'Keep invoices, client ledgers, and expense records audit-ready every day.',
         heading: '{{ greeting }},',
         message:
-          'Best wishes on incorporating {{ lead.business_name | default: "your new company" }}!\n\n' +
-          `Early-stage companies move fast, and scattered spreadsheets quickly turn into compliance headaches. ${b} gives your team a clean, structured workspace for invoicing, receivables, purchase bills, and double-entry books.`,
+          'Growing teams move fast, and scattered spreadsheets for {{ lead.business_name | default: "your company" }} can quickly turn into month-end headaches.\n\n' +
+          `${b} gives your team a clean, structured workspace for client invoicing, receivables, purchase bills, and double-entry books.`,
         bullets: [
           'Professional branded invoices & recurring client billing',
           'Clear party ledgers so you always know who owes what',
