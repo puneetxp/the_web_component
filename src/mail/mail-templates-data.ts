@@ -327,23 +327,23 @@ export function buildStandardTemplates(site: SiteBrandConfig): StandardTemplateP
     },
     {
       id: 'std-mca-launch',
-      badge: 'Standard 2 • Company / LLP',
-      audience: 'Companies, Startups & LLPs',
-      description: 'Executive overview email for Private Limited companies and LLPs looking for clean, audit-ready billing and books.',
+      badge: 'Standard 2 • MCA / LLP',
+      audience: 'Newly Incorporated Companies & LLPs (Public MCA Data)',
+      description: 'Executive launch-kit email for newly incorporated Private Limited companies and LLPs needing structured day-one books.',
       fields: {
         key: 'std-mca-launch',
-        name: 'Company & LLP Billing Workspace',
+        name: 'New Company / LLP Launch Kit',
         tag: 'standard',
         layout: 'branded',
         accentColor: '#4f46e5',
         brandName: `${b} for Companies`,
-        brandTagline: 'Structured Billing, Ledgers & Client Management',
-        subject: 'Structured billing & ledgers for {{ lead.business_name | default: "your company" }}',
-        preheader: 'Keep invoices, client ledgers, and expense records audit-ready every day.',
+        brandTagline: 'Day-One Billing, Ledgers & Client Management',
+        subject: 'Day-one billing & accounting setup for {{ lead.business_name | default: "your company" }}',
+        preheader: 'Keep invoices, client ledgers, and expense records audit-ready from day one.',
         heading: '{{ greeting }},',
         message:
-          'Growing teams move fast, and scattered spreadsheets for {{ lead.business_name | default: "your company" }} can quickly turn into month-end headaches.\n\n' +
-          `${b} gives your team a clean, structured workspace for client invoicing, receivables, purchase bills, and double-entry books.`,
+          'Best wishes on incorporating {{ lead.business_name | default: "your new company" }}!\n\n' +
+          `Early-stage companies move fast, and scattered spreadsheets quickly turn into compliance headaches. ${b} gives your team a clean, structured workspace for invoicing, receivables, purchase bills, and double-entry books.`,
         bullets: [
           'Professional branded invoices & recurring client billing',
           'Clear party ledgers so you always know who owes what',
