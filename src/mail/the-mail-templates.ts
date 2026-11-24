@@ -490,7 +490,7 @@ export class TheMailTemplates extends TheElement<State> {
   protected view(): string {
     const s = this.state;
     const savedCount = s.savedList?.length ?? 0;
-    const stdCount = s.standards.length || 6;
+    const stdCount = s.standards.length || 7;
     return `
 <div class="card stack">
   <div class="row" style="justify-content:space-between">

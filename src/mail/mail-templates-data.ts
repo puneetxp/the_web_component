@@ -477,6 +477,37 @@ export function buildStandardTemplates(site: SiteBrandConfig): StandardTemplateP
         footerNote: `${b} • E-commerce & portfolio websites, business services, GST billing & inventory for Indian businesses.`,
       },
     },
+    {
+      id: 'std-billing-intro',
+      badge: 'Standard 7 • Best Billing Intro',
+      audience: 'First-Contact Outreach (High Open & Reply Rate)',
+      description: 'Short, personal letter-style introduction focused on billing — built for primary inbox placement and easy replies.',
+      fields: {
+        key: 'std-billing-intro',
+        name: 'Best Billing Introduction (High-Reply)',
+        tag: 'standard',
+        layout: 'minimal',
+        accentColor: primary,
+        brandName: b,
+        brandTagline: 'Simple GST Billing & Business Workspace',
+        subject: 'Quick intro: simpler billing for {{ lead.business_name | default: "your business" }}',
+        preheader: 'Create GST invoices, track stock, and manage party balances from one clean workspace.',
+        heading: '{{ greeting }},',
+        message:
+          `I am reaching out from ${b}. We build a simple, fast billing and accounting workspace for Indian businesses like {{ lead.business_name | default: "yours" }}.\n\n` +
+          'Many business owners tell us they spend too much time switching between spreadsheets, billing software, and WhatsApp just to track invoices and payments. We keep everything in one clean place:',
+        bullets: [
+          'Create & email GST-ready invoices in under a minute',
+          'Track stock quantities and customer/supplier balances automatically',
+          'Add an online e-commerce or business portfolio website whenever you are ready',
+        ].join('\n'),
+        highlight: 'Would you like to see a quick 5-minute demo with your own products or services? Just reply to this email and we will set it up for you.',
+        buttonText: `Explore ${b}`,
+        buttonLink: u,
+        signoff: `Warm regards,\nTeam ${b}`,
+        footerNote: `${b} • Simple GST billing, inventory & business websites. Reply anytime if you would like a quick walkthrough.`,
+      },
+    },
   ];
 }
 
