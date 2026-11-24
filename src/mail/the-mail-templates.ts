@@ -75,6 +75,7 @@ interface State {
 
 const AI_QUICK_PROMPTS = [
   { label: 'GST billing intro', prompt: 'Write a warm, clear introduction to GST billing and stock management for a small business owner.' },
+  { label: 'E-commerce & Portfolio site', prompt: 'Write a friendly outreach email offering a ready e-commerce website for selling products or a clean business portfolio website for showcasing services, connected to GST billing and inventory.' },
   { label: 'Festive offer', prompt: 'Write a friendly festive season offer inviting businesses to try our billing workspace with a quick setup walkthrough.' },
   { label: 'Make shorter', prompt: 'Keep the exact same meaning and variables, but make the email much shorter, crisper, and easier to scan.' },
   { label: 'More professional', prompt: 'Rewrite the current email in a polished, executive tone suitable for company directors and finance managers.' },
