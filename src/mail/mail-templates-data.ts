@@ -108,7 +108,8 @@ export function applySampleMergeVars(text: string): string {
     .replace(/\{\{\s*lead\.city\s*(?:\|[^}]*)?\}\}/gi, SAMPLE_LEAD.city)
     .replace(/\{\{\s*lead\.state\s*(?:\|[^}]*)?\}\}/gi, SAMPLE_LEAD.state)
     .replace(/\{\{\s*lead\.category\s*(?:\|[^}]*)?\}\}/gi, SAMPLE_LEAD.category)
-    .replace(/\{\{\s*lead\.email\s*(?:\|[^}]*)?\}\}/gi, SAMPLE_LEAD.email);
+    .replace(/\{\{\s*lead\.email\s*(?:\|[^}]*)?\}\}/gi, SAMPLE_LEAD.email)
+    .replace(/\{\{\s*unsubscribe_url\s*(?:\|[^}]*)?\}\}/gi, '#unsubscribe-preview');
 }
 
 /**
@@ -188,12 +189,21 @@ export function renderEmailTemplateHtml(
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escHtml(preheader)}</div>`
     : '';
 
+  const unsubHref = opts?.renderSample ? '#unsubscribe-preview' : '{{ unsubscribe_url }}';
+  const topUnsubHtml = `<div style="max-width:600px;margin:0 auto 8px;text-align:right;font-size:11px;color:#64748b;">
+    <a href="${unsubHref}" style="color:#64748b;text-decoration:underline;">Unsubscribe</a>
+  </div>`;
+  const footerUnsubHtml = `<div style="margin-top:8px;font-size:11px;color:#64748b;">
+    Don't want these emails? <a href="${unsubHref}" style="color:#64748b;text-decoration:underline;">Unsubscribe in one click</a>.
+  </div>`;
+
   if (layout === 'minimal') {
     return `<!doctype html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:24px 12px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<body style="margin:0;padding:18px 12px 24px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   ${preheaderHtml}
+  ${topUnsubHtml}
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;">
     <tr>
       <td style="padding:28px 30px;">
@@ -211,7 +221,8 @@ export function renderEmailTemplateHtml(
     </tr>
     <tr>
       <td style="padding:14px 30px;background:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 10px 10px;font-size:12px;color:#64748b;line-height:1.5;">
-        ${escHtml(footerNote)}
+        <div>${escHtml(footerNote)}</div>
+        ${footerUnsubHtml}
       </td>
     </tr>
   </table>
@@ -223,8 +234,9 @@ export function renderEmailTemplateHtml(
     return `<!doctype html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<body style="margin:0;padding:18px 12px 24px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   ${preheaderHtml}
+  ${topUnsubHtml}
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;">
     <tr>
       <td style="height:6px;background:${accent};font-size:0;line-height:0;">&nbsp;</td>
@@ -247,7 +259,8 @@ export function renderEmailTemplateHtml(
     </tr>
     <tr>
       <td style="padding:16px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;text-align:center;line-height:1.5;">
-        ${escHtml(footerNote)}
+        <div>${escHtml(footerNote)}</div>
+        ${footerUnsubHtml}
       </td>
     </tr>
   </table>
@@ -258,8 +271,9 @@ export function renderEmailTemplateHtml(
   return `<!doctype html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:24px 12px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+<body style="margin:0;padding:18px 12px 24px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   ${preheaderHtml}
+  ${topUnsubHtml}
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;margin:0 auto;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #e2e8f0;">
     <tr>
       <td style="background:${accent};padding:22px 28px;color:#ffffff;">
@@ -279,7 +293,8 @@ export function renderEmailTemplateHtml(
     </tr>
     <tr>
       <td style="padding:16px 28px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;line-height:1.5;">
-        ${escHtml(footerNote)}
+        <div>${escHtml(footerNote)}</div>
+        ${footerUnsubHtml}
       </td>
     </tr>
   </table>
