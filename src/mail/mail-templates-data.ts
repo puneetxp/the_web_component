@@ -295,34 +295,35 @@ export function buildStandardTemplates(site: SiteBrandConfig): StandardTemplateP
 
   return [
     {
-      id: 'std-gst-welcome',
-      badge: 'Standard 1 • GST Billing',
-      audience: 'Growing Businesses & Shops',
-      description: 'Warm first-contact introduction to simple GST billing, stock tracking, and instant customer invoice emails.',
+      id: 'std-all-services',
+      badge: 'Standard 1 • All-in-One',
+      audience: 'Any Business, Shop, or Service Provider',
+      description: 'Complete overview covering GST billing, stock & accounting, e-commerce websites, portfolio sites, and online service listings in one email.',
       fields: {
-        key: 'std-gst-welcome',
-        name: 'GST Billing & Stock Starter',
+        key: 'std-all-services',
+        name: 'All-in-One: Billing, Websites & Services',
         tag: 'standard',
         layout: 'branded',
         accentColor: primary,
         brandName: b,
-        brandTagline: 'GST Invoicing, Stock Ledger & Business Accounting',
-        subject: 'Simple GST billing & stock tracking for {{ lead.business_name | default: "your business" }}',
-        preheader: 'Create GST-ready invoices and track stock in minutes.',
+        brandTagline: 'GST Billing • E-Commerce & Portfolio Websites • Business Services',
+        subject: 'Billing, e-commerce & portfolio website in one place for {{ lead.business_name | default: "your business" }}',
+        preheader: 'GST invoicing, stock tracking, e-commerce store, and business portfolio website — all connected.',
         heading: '{{ greeting }},',
         message:
-          'Managing day-to-day GST invoices, stock levels, and customer balances for {{ lead.business_name | default: "your business" }} does not have to take hours every week.\n\n' +
-          `${b} brings GST-ready invoicing, inventory stock ledgers, and customer accounts into one simple workspace designed for Indian businesses.`,
+          'Running {{ lead.business_name | default: "your business" }} usually means juggling separate tools for billing, stock, customer enquiries, and your website.\n\n' +
+          `${b} brings everything together in one simple platform — GST billing, inventory & accounts, plus a ready e-commerce or portfolio website to showcase your products and services online.`,
         bullets: [
-          'Create GST-compliant invoices with HSN/SAC & automatic tax totals',
-          'Auto-update stock quantities on every sale and purchase entry',
-          'Email clean receipts directly to your customers',
+          'GST Billing & Accounts: GST-ready invoices, party ledgers, and instant customer email receipts',
+          'E-Commerce Website: Sell your products online with real-time stock & billing sync',
+          'Portfolio & Services Site: Showcase your business services and capture direct customer leads',
+          'Inventory & Compliance Ready: Automatic stock updates and clean registers ready for your CA',
         ].join('\n'),
-        highlight: 'Quick start: Set up your business book and create your first GST invoice in under 3 minutes — no accounting jargon required.',
-        buttonText: `Start Free on ${b}`,
+        highlight: 'One platform for your website, online services, and daily GST billing — get started in minutes with zero setup hassle.',
+        buttonText: `Explore All ${b} Services`,
         buttonLink: u,
         signoff: `Warm regards,\nTeam ${b}`,
-        footerNote: `${b} • Simple GST billing & inventory for Indian businesses. Reply directly if you have any questions.`,
+        footerNote: `${b} • GST billing, e-commerce websites, business portfolio sites & inventory for Indian businesses. Reply anytime with questions.`,
       },
     },
     {
