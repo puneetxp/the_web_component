@@ -60,9 +60,25 @@ the-template-studio {
   --the-surface: #fff;      --the-surface-2: #f8fafc;
   --the-text: #0f172a;      --the-muted: #64748b;   --the-border: #e2e8f0;
   --the-radius: 12px;       --the-font: Inter, sans-serif;
+  --the-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --the-input-bg: #fff;     --the-label-color: #64748b; --the-gap: 10px;
   /* dark: --the-surface-dark, --the-surface-2-dark, --the-text-dark, --the-muted-dark, --the-border-dark */
 }
 ```
+
+Components also expose semantic `part="..."` attributes (`card`, `header`, `field`, `label`, `input`, `select`, `textarea`, `button`, `button-primary`, `chips-box`, `chip`, `chip-remove`, `notice`, `hint`) so a host stylesheet can fine-tune layout with `::part(...)` without breaking internal structure.
+
+## Catalog components (`src/catalog/`)
+
+| Component | Key Attributes | Events |
+|---|---|---|
+| `<the-chips-input>` | `label`, `name`, `value` (JSON array or comma-separated), `placeholder`, `hint` | `the-chips-change` `{ name, items }` |
+| `<the-category-form>` | `endpoint` (`/api/islogin/category`), `heading`, `category-id`, `show-specs` (`"false"` to hide) | `the-category-saved` `{ category, payload }`, `the-cancel` |
+| `<the-product-form>` | `endpoint`, `categories-endpoint`, `brands-endpoint`, `units-endpoint`, `ai-endpoint`, `stock-endpoint`, `accounts-endpoint`, `heading` | `the-product-saved` `{ product, payload }`, `the-cancel` |
+| `<the-brand-form>` | `endpoint` (`/api/islogin/brand`), `heading` | `the-brand-saved` `{ brand, payload }`, `the-cancel` |
+| `<the-unit-form>` | `endpoint` (`/api/islogin/unit`), `heading` | `the-unit-saved` `{ unit, payload }`, `the-cancel` |
+
+See `demo/catalog.html` for a live multi-theme CSS switcher across all catalog components.
 
 ## Writing a new component
 

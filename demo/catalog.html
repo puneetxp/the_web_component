@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Catalog Web Components — Multi-Theme CSS Demo</title>
+  <style>
+    body { margin: 0; padding: 24px 16px; background: #f8fafc; color: #0f172a; font-family: system-ui, sans-serif; transition: background 0.2s, color 0.2s; }
+    main { max-width: 1060px; margin: 0 auto; display: grid; gap: 18px; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 14px 16px; border-radius: 12px; border: 1px solid #e2e8f0; background: #fff; }
+    .theme-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    .theme-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-weight: 600; }
+    .theme-btn.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .cols { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+    .event-log { padding: 14px; border-radius: 12px; border: 1px solid #e2e8f0; background: #fff; font-family: ui-monospace, monospace; font-size: 12px; max-height: 220px; overflow: auto; }
+    .event-log pre { margin: 4px 0 0; white-space: pre-wrap; color: #334155; }
+
+    /* Pure CSS design themes — zero component code changes needed */
+    main[data-preset="intax"] {
+      --the-primary: #dc2626; --the-on-primary: #ffffff;
+      --the-surface: #ffffff; --the-surface-2: #f9fafb;
+      --the-text: #111827; --the-muted: #6b7280; --the-border: #e5e7eb;
+      --the-radius: 12px; --the-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      --the-font: Inter, system-ui, sans-serif;
+    }
+    main[data-preset="indigo"] {
+      --the-primary: #4f46e5; --the-on-primary: #ffffff;
+      --the-surface: #ffffff; --the-surface-2: #eef2ff;
+      --the-text: #1e1b4b; --the-muted: #6366f1; --the-border: #c7d2fe;
+      --the-radius: 18px; --the-shadow: 0 8px 24px rgba(79, 70, 229, 0.08);
+      --the-font: "Segoe UI", system-ui, sans-serif;
+    }
+    main[data-preset="emerald"] {
+      --the-primary: #059669; --the-on-primary: #ffffff;
+      --the-surface: #ffffff; --the-surface-2: #ecfdf5;
+      --the-text: #064e3b; --the-muted: #047857; --the-border: #a7f3d0;
+      --the-radius: 4px; --the-shadow: none;
+      --the-input-bg: #f8fffc;
+      --the-font: Georgia, "Times New Roman", serif;
+    }
+    main[data-preset="dark"] {
+      --the-primary: #38bdf8; --the-on-primary: #0f172a;
+      --the-surface: #0f172a; --the-surface-2: #1e293b;
+      --the-text: #f1f5f9; --the-muted: #94a3b8; --the-border: #334155;
+      --the-surface-dark: #0f172a; --the-surface-2-dark: #1e293b;
+      --the-text-dark: #f1f5f9; --the-muted-dark: #94a3b8; --the-border-dark: #334155;
+      --the-radius: 10px; --the-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+      --the-font: system-ui, sans-serif;
+    }
+  </style>
+</head>
+<body>
+<main id="stage" data-preset="intax" data-the-theme="light">
+  <div class="toolbar">
+    <div>
+      <strong style="font-size:16px;">Catalog Web Components (CSS-only Theme Switcher)</strong>
+      <div style="font-size:12px;color:#64748b;">Switch host design presets below — same components, styled purely via <code>--the-*</code> CSS variables.</div>
+    </div>
+    <div class="theme-btns" id="themeButtons">
+      <button type="button" class="theme-btn active" data-theme-preset="intax" data-mode="light">INTAX Red</button>
+      <button type="button" class="theme-btn" data-theme-preset="indigo" data-mode="light">Indigo Rounded</button>
+      <button type="button" class="theme-btn" data-theme-preset="emerald" data-mode="light">Emerald Flat</button>
+      <button type="button" class="theme-btn" data-theme-preset="dark" data-mode="dark">Dark Slate</button>
+    </div>
+  </div>
+
+  <div class="cols">
+    <the-category-form endpoint="/api/islogin/category"></the-category-form>
+    <div style="display:grid;gap:16px;">
+      <the-brand-form endpoint="/api/islogin/brand"></the-brand-form>
+      <the-unit-form endpoint="/api/islogin/unit"></the-unit-form>
+      <div style="padding:14px;border:1px solid var(--the-border,#e2e8f0);border-radius:var(--the-radius,12px);background:var(--the-surface,#fff);">
+        <the-chips-input
+          label="Standalone <the-chips-input>"
+          name="tags"
+          value='["GST Ready","Fast Moving"]'
+          placeholder="Add tag and press Enter"
+          hint="Replaces legacy <editable-list> using Shadow DOM + CSS tokens."
+        ></the-chips-input>
+      </div>
+    </div>
+  </div>
+
+  <the-product-form
+    endpoint="/api/islogin/product"
+    categories-endpoint="/api/islogin/category"
+    brands-endpoint="/api/islogin/brand"
+    units-endpoint="/api/islogin/unit"
+    ai-endpoint="/api/islogin/ai/product-lookup"
+    stock-endpoint="/api/islogin/book/1/stock"
+    accounts-endpoint="/api/islogin/book/1/account"
+  ></the-product-form>
+
+  <div class="event-log">
+    <strong>DOM Event Log (<code>the-*</code> events emitted to host):</strong>
+    <pre id="log">Waiting for interaction…</pre>
+  </div>
+</main>
+
+<script src="./mock-backend.js"></script>
+<script type="module">
+  import "../src/index.ts";
+
+  const stage = document.getElementById("stage");
+  const log = document.getElementById("log");
+  const buttons = document.getElementById("themeButtons");
+
+  const setThemePreset = (preset, mode) => {
+    stage.setAttribute("data-preset", preset);
+    stage.setAttribute("data-the-theme", mode);
+    document.body.style.background = mode === "dark" ? "#020617" : "#f8fafc";
+    document.body.style.color = mode === "dark" ? "#e2e8f0" : "#0f172a";
+    stage.querySelectorAll("the-category-form, the-product-form, the-brand-form, the-unit-form, the-chips-input")
+      .forEach((el) => el.setAttribute("theme", mode));
+  };
+
+  buttons.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-theme-preset]");
+    if (!btn) return;
+    buttons.querySelectorAll("button").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    setThemePreset(btn.dataset.themePreset, btn.dataset.mode);
+  });
+
+  for (const evName of ["the-category-saved", "the-product-saved", "the-brand-saved", "the-unit-saved", "the-chips-change", "the-cancel"]) {
+    stage.addEventListener(evName, (e) => {
+      const line = `[${new Date().toLocaleTimeString()}] ${evName}: ${JSON.stringify(e.detail)}`;
+      log.textContent = log.textContent === "Waiting for interaction…" ? line : `${line}\n${log.textContent}`;
+    });
+  }
+</script>
+</body>
+</html>

@@ -295,3 +295,132 @@ window.fetch = async (input, init = {}) => {
   }
   return json({ error: "not_found", message: "No such endpoint" }, 404);
 };
+
+// ---- catalog endpoints (categories, brands, units, products, stock, AI lookup) -------------
+const catalogCategories = [
+  { id: 1, name: "Electronics", slug: "electronics", category_id: null },
+  { id: 2, name: "Laptops", slug: "laptops", category_id: 1 },
+  { id: 3, name: "Office Supplies", slug: "office-supplies", category_id: null },
+];
+const catalogBrands = [
+  { id: 1, name: "Dell" },
+  { id: 2, name: "Logitech" },
+  { id: 3, name: "Samsung" },
+];
+const catalogUnits = [
+  { id: 1, name: "Pcs" },
+  { id: 2, name: "Box" },
+  { id: 3, name: "Kg" },
+];
+const catalogProducts = [
+  { id: 1, name: "Latitude 5440", unit_id: 1, category_id: 2, brand_id: 1, head: "14-inch Business Laptop" },
+];
+const catalogAccounts = [
+  { id: 10, name: "Stock Inventory" },
+  { id: 11, name: "Warehouse B" },
+];
+const catalogStock = [];
+
+const before3 = window.fetch;
+window.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === "string" ? input : input.url, location.href);
+  const p = url.pathname;
+  if (!p.includes("/api/islogin/")) return before3(input, init);
+  const method = (init.method ?? "GET").toUpperCase();
+  const body = init.body ? JSON.parse(init.body) : {};
+
+  if (p.endsWith("/ai/product-lookup") && method === "POST") {
+    await wait(300);
+    const qName = String(body.query || "Wireless Mouse").trim();
+    return json({
+      ok: true,
+      source: "demo-ai",
+      data: {
+        name: qName,
+        head: `${qName} — Compact ergonomic edition`,
+        short_description: `Reliable ${qName} ready for GST billing and online storefront listings.`,
+        description: `Includes standard 1-year manufacturer warranty and retail packaging for ${qName}.`,
+        estimated_price: 1499,
+        category_name: "Electronics",
+        brand_name: "Logitech",
+        unit_name: "Pcs",
+      },
+    });
+  }
+
+  if (p.endsWith("/category")) {
+    await wait(150);
+    if (method === "GET") return json(catalogCategories);
+    if (method === "POST") {
+      if (!body.name) return json({ success: false, message: "Name is required" }, 400);
+      const item = {
+        id: catalogCategories.length + 1,
+        name: body.name,
+        slug: body.slug || body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
+        category_id: body.category_id ?? null,
+      };
+      catalogCategories.push(item);
+      return json(item, 201);
+    }
+  }
+  const catEdit = /\/category\/(\d+)$/.exec(p);
+  if (catEdit) {
+    await wait(150);
+    const id = Number(catEdit[1]);
+    const item = catalogCategories.find((c) => c.id === id);
+    if (!item) return json({ success: false, message: "Category not found" }, 404);
+    if (method === "GET") return json(item);
+    if (method === "POST") {
+      Object.assign(item, {
+        name: body.name ?? item.name,
+        slug: body.slug ?? item.slug,
+        category_id: body.category_id === undefined ? item.category_id : body.category_id,
+      });
+      return json(item);
+    }
+  }
+
+  if (p.endsWith("/brand")) {
+    await wait(150);
+    if (method === "GET") return json(catalogBrands);
+    if (method === "POST") {
+      const item = { id: catalogBrands.length + 1, name: body.name };
+      catalogBrands.push(item);
+      return json(item, 201);
+    }
+  }
+
+  if (p.endsWith("/unit")) {
+    await wait(150);
+    if (method === "GET") return json(catalogUnits);
+    if (method === "POST") {
+      const item = { id: catalogUnits.length + 1, name: body.name };
+      catalogUnits.push(item);
+      return json(item, 201);
+    }
+  }
+
+  if (p.endsWith("/product")) {
+    await wait(200);
+    if (method === "GET") return json(catalogProducts);
+    if (method === "POST") {
+      const item = { id: catalogProducts.length + 1, ...body };
+      catalogProducts.push(item);
+      return json(item, 201);
+    }
+  }
+
+  if (/\/book\/\d+\/account$/.test(p) && method === "GET") {
+    await wait(100);
+    return json(catalogAccounts);
+  }
+
+  if (/\/book\/\d+\/stock$/.test(p) && method === "POST") {
+    await wait(150);
+    const row = { id: catalogStock.length + 1, ...body };
+    catalogStock.push(row);
+    return json(row, 201);
+  }
+
+  return before3(input, init);
+};

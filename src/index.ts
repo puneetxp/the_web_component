@@ -12,3 +12,8 @@ export { TheMailAccounts } from './mail/the-mail-accounts';
 export { TheMailHealth } from './mail/the-mail-health';
 export { TheMailSchedules } from './mail/the-mail-schedules';
 export { TheMailLog } from './mail/the-mail-log';
+export { TheChipsInput } from './catalog/the-chips-input';
+export { TheCategoryForm } from './catalog/the-category-form';
+export { TheProductForm } from './catalog/the-product-form';
+export { TheBrandForm } from './catalog/the-brand-form';
+export { TheUnitForm } from './catalog/the-unit-form';
