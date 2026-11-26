@@ -228,18 +228,28 @@ export class TheMailSchedules extends TheElement<State> {
       include: 'Include professionals',
       only: 'Professionals only',
     };
-    const datalist = (id: string, rows: FacetRow[] | undefined) =>
-      `<datalist id="${id}">${(rows ?? []).map((r) => `<option value="${esc(r.value)}">${esc(r.value)} (${r.count})</option>`).join('')}</datalist>`;
+    const facetOpts = (rows: FacetRow[] | undefined, allLabel: string, current: string) => {
+      const items = rows ?? [];
+      const hasCur = !current || items.some((r) => r.value === current);
+      return [
+        `<option value="">${esc(allLabel)}</option>`,
+        ...(!hasCur ? [`<option value="${esc(current)}" selected>${esc(current)}</option>`] : []),
+        ...items.map(
+          (r) =>
+            `<option value="${esc(r.value)}" ${r.value === current ? 'selected' : ''}>${esc(r.value)} (${r.count.toLocaleString()})</option>`,
+        ),
+      ].join('');
+    };
     return `
 <div class="soft stack">
   <label>Template<select data-model="template">${options(tpl, s.template)}</select></label>
   <div class="grid">
     <label>Professionals<select data-model="professionals">${options(profOpts, s.professionals)}</select></label>
-    <label>Source (optional)<input list="tc-src-list" data-model="sourceType" value="${esc(s.sourceType)}" placeholder="e.g. MCA, GST"></label>
+    <label>Source<select data-model="sourceType">${facetOpts(s.facets?.source_types, 'All sources', s.sourceType)}</select></label>
     <label>Registered from<input type="date" data-model="registeredFrom" value="${esc(s.registeredFrom)}"></label>
     <label>Registered to<input type="date" data-model="registeredTo" value="${esc(s.registeredTo)}"></label>
-    <label>Category (optional)<input list="tc-cat-list" data-model="category" value="${esc(s.category)}" placeholder="e.g. Manufacturing & Industrial"></label>
-    <label>State (optional)<input list="tc-state-list" data-model="region" value="${esc(s.region)}"></label>
+    <label>Category<select data-model="category">${facetOpts(s.facets?.categories, 'All categories', s.category)}</select></label>
+    <label>State<select data-model="region">${facetOpts(s.facets?.states, 'All states', s.region)}</select></label>
     <label>City (optional)<input data-model="city" value="${esc(s.city)}"></label>
     <label>Keyword search (optional)<input data-model="q" value="${esc(s.q)}" placeholder="name, GSTIN, email..."></label>
     <label>Min. lead score<input type="number" min="0" max="100" data-model="minScore" value="${esc(s.minScore)}"></label>
@@ -247,9 +257,6 @@ export class TheMailSchedules extends TheElement<State> {
     <label>Cross-business cooldown (days)<input type="number" min="0" max="3650" data-model="cooldownDays" value="${esc(s.cooldownDays)}"></label>
     <label class="row" style="align-items:center;gap:6px;padding-top:18px"><input type="checkbox" data-model="neverMailed" ${s.neverMailed ? 'checked' : ''} style="width:auto"> Never mailed only</label>
   </div>
-  ${datalist('tc-cat-list', s.facets?.categories)}
-  ${datalist('tc-state-list', s.facets?.states)}
-  ${datalist('tc-src-list', s.facets?.source_types)}
   <div class="row days">${[1, 2, 3, 4, 5, 6, 7].map((d) =>
       `<button data-action="day" data-day="${d}" class="${s.days.includes(d) ? 'on' : ''}">${DAY[d]}</button>`
     ).join('')}</div>

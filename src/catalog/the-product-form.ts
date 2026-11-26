@@ -24,6 +24,7 @@ import { buildCategoryTreeOptions, CategoryNode, toItems, unwrapEntity } from '.
 interface RefItem {
   id: number;
   name: string;
+  account_type_id?: number;
 }
 
 interface State {
@@ -44,6 +45,8 @@ interface State {
   add_to_stock: boolean;
   account_id: string;
   opening_qty: string;
+  unit_cost: string;
+  paid_by: string;
   low_stock: string;
   public_price: string;
   publish_online: boolean;
@@ -72,6 +75,8 @@ export class TheProductForm extends TheElement<State> {
     add_to_stock: true,
     account_id: '',
     opening_qty: '10',
+    unit_cost: '',
+    paid_by: 'cash',
     low_stock: '3',
     public_price: '',
     publish_online: true,
@@ -145,17 +150,21 @@ export class TheProductForm extends TheElement<State> {
 
     const pcs = units.find((u) => u.name?.toLowerCase().includes('pcs'));
     const defaultUnitId = this.state.unit_id || (pcs ? String(pcs.id) : units[0]?.id ? String(units[0].id) : '');
-    const stockAcc = accounts.find(
-      (a) => a.name?.toLowerCase().includes('stock') || a.name?.toLowerCase().includes('inventory'),
+    const stockAccounts = accounts.filter(
+      (a) =>
+        Number(a.account_type_id) === 6 ||
+        a.name?.toLowerCase().includes('stock') ||
+        a.name?.toLowerCase().includes('inventory'),
     );
+    const filteredAccounts = stockAccounts.length > 0 ? stockAccounts : accounts;
     const defaultAccId =
-      this.state.account_id || (stockAcc ? String(stockAcc.id) : accounts[0]?.id ? String(accounts[0].id) : '');
+      this.state.account_id || (filteredAccounts[0]?.id ? String(filteredAccounts[0].id) : '');
 
     this.set({
       categories,
       brands,
       units,
-      accounts,
+      accounts: filteredAccounts,
       unit_id: defaultUnitId,
       account_id: defaultAccId,
       loading: false,
@@ -261,7 +270,14 @@ export class TheProductForm extends TheElement<State> {
       };
       if (this.state.account_id) stockPayload['account_id'] = Number(this.state.account_id);
       const qty = Number(this.state.opening_qty) || 0;
-      if (qty > 0) stockPayload['opening_qty'] = qty;
+      if (qty > 0) {
+        stockPayload['opening_qty'] = qty;
+        const cost = Number(this.state.unit_cost) || 0;
+        if (cost > 0) {
+          stockPayload['unit_cost'] = cost;
+          stockPayload['paid_by'] = this.state.paid_by || 'cash';
+        }
+      }
       await api.post<unknown>(stockEndpoint, stockPayload);
     }
 
@@ -270,6 +286,7 @@ export class TheProductForm extends TheElement<State> {
       head: '',
       short_description: '',
       description: '',
+      unit_cost: '',
       public_price: '',
       aiQuery: '',
       aiNotice: '',
@@ -442,7 +459,19 @@ export class TheProductForm extends TheElement<State> {
                           <input type="number" min="0" step="1" part="input" data-model="opening_qty" value="${esc(this.state.opening_qty)}" />
                         </label>
                         <label part="field">
-                          <span>Marketplace price</span>
+                          <span>Unit cost (₹)</span>
+                          <input type="number" min="0" step="0.01" part="input" data-model="unit_cost" value="${esc(this.state.unit_cost)}" placeholder="Purchase cost per unit" />
+                        </label>
+                        <label part="field">
+                          <span>Opening stock paid by</span>
+                          <select part="select" data-model="paid_by">
+                            <option value="cash"${this.state.paid_by === 'cash' ? ' selected' : ''}>Cash</option>
+                            <option value="bank"${this.state.paid_by === 'bank' ? ' selected' : ''}>Bank / UPI</option>
+                            <option value="credit"${this.state.paid_by === 'credit' ? ' selected' : ''}>Supplier Credit / Opening</option>
+                          </select>
+                        </label>
+                        <label part="field">
+                          <span>Selling / Marketplace price</span>
                           <input type="number" min="0" step="0.01" part="input" data-model="public_price" value="${esc(this.state.public_price)}" placeholder="e.g. 2999" />
                         </label>
                         <label part="field">
