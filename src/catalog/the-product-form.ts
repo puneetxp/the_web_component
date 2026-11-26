@@ -32,6 +32,8 @@ interface State {
   brands: RefItem[];
   units: RefItem[];
   accounts: RefItem[];
+  /** Supplier (creditor) ledgers of the book, for stock bought on credit. */
+  suppliers: RefItem[];
   aiQuery: string;
   aiBusy: boolean;
   aiNotice: string;
@@ -47,6 +49,8 @@ interface State {
   opening_qty: string;
   unit_cost: string;
   paid_by: string;
+  supplier_account_id: string;
+  new_supplier: string;
   low_stock: string;
   public_price: string;
   publish_online: boolean;
@@ -62,6 +66,7 @@ export class TheProductForm extends TheElement<State> {
     brands: [],
     units: [],
     accounts: [],
+    suppliers: [],
     aiQuery: '',
     aiBusy: false,
     aiNotice: '',
@@ -76,7 +81,9 @@ export class TheProductForm extends TheElement<State> {
     account_id: '',
     opening_qty: '10',
     unit_cost: '',
-    paid_by: 'cash',
+    paid_by: 'opening',
+    supplier_account_id: '',
+    new_supplier: '',
     low_stock: '3',
     public_price: '',
     publish_online: true,
@@ -157,6 +164,10 @@ export class TheProductForm extends TheElement<State> {
         a.name?.toLowerCase().includes('inventory'),
     );
     const filteredAccounts = stockAccounts.length > 0 ? stockAccounts : accounts;
+    const SYSTEM = new Set(['cash', 'bank', 'debtors', 'creditors', 'gst output', 'gst input', 'opening balance equity']);
+    const suppliers = accounts.filter(
+      (a) => Number(a.account_type_id) === 5 && !SYSTEM.has(String(a.name || '').trim().toLowerCase()),
+    );
     const defaultAccId =
       this.state.account_id || (filteredAccounts[0]?.id ? String(filteredAccounts[0].id) : '');
 
@@ -165,6 +176,7 @@ export class TheProductForm extends TheElement<State> {
       brands,
       units,
       accounts: filteredAccounts,
+      suppliers,
       unit_id: defaultUnitId,
       account_id: defaultAccId,
       loading: false,
@@ -254,8 +266,29 @@ export class TheProductForm extends TheElement<State> {
     if (this.state.short_description.trim()) payload['short_description'] = this.state.short_description.trim();
     if (this.state.description.trim()) payload['description'] = this.state.description.trim();
 
-    this.set({ busy: true, error: '', success: '' });
     const api = this.api();
+    const qtyIn = Number(this.state.opening_qty) || 0;
+    const costIn = Number(this.state.unit_cost) || 0;
+    let supplierId = Number(this.state.supplier_account_id) || 0;
+    const onCredit = this.state.add_to_stock && qtyIn > 0 && costIn > 0 && this.state.paid_by === 'credit';
+    if (onCredit && !supplierId) {
+      const newName = this.state.new_supplier.trim();
+      const accountsEp = this.attrPath('accounts-endpoint', '');
+      if (!newName || !accountsEp) {
+        this.set({ error: 'Select the supplier you bought this stock from on credit, or type a new supplier name.', success: '' });
+        return;
+      }
+      const created = unwrapEntity<Record<string, any>>(
+        await api.post<unknown>(accountsEp, { name: newName, account_type_id: 5 }),
+      );
+      supplierId = Number(created?.['id']) || 0;
+      if (!supplierId) {
+        this.set({ error: 'Could not create the supplier account.', success: '' });
+        return;
+      }
+    }
+
+    this.set({ busy: true, error: '', success: '' });
     const res = await api.post<unknown>(this.attrPath('endpoint', '/api/islogin/product'), payload);
     const product = unwrapEntity<Record<string, any>>(res);
 
@@ -275,7 +308,8 @@ export class TheProductForm extends TheElement<State> {
         const cost = Number(this.state.unit_cost) || 0;
         if (cost > 0) {
           stockPayload['unit_cost'] = cost;
-          stockPayload['paid_by'] = this.state.paid_by || 'cash';
+          if (this.state.paid_by && this.state.paid_by !== 'opening') stockPayload['paid_by'] = this.state.paid_by;
+          if (onCredit && supplierId) stockPayload['contra_account_id'] = supplierId;
         }
       }
       await api.post<unknown>(stockEndpoint, stockPayload);
@@ -287,6 +321,7 @@ export class TheProductForm extends TheElement<State> {
       short_description: '',
       description: '',
       unit_cost: '',
+      new_supplier: '',
       public_price: '',
       aiQuery: '',
       aiNotice: '',
@@ -463,12 +498,26 @@ export class TheProductForm extends TheElement<State> {
                           <input type="number" min="0" step="0.01" part="input" data-model="unit_cost" value="${esc(this.state.unit_cost)}" placeholder="Purchase cost per unit" />
                         </label>
                         <label part="field">
-                          <span>Opening stock paid by</span>
+                          <span>This stock is</span>
                           <select part="select" data-model="paid_by">
-                            <option value="cash"${this.state.paid_by === 'cash' ? ' selected' : ''}>Cash</option>
-                            <option value="bank"${this.state.paid_by === 'bank' ? ' selected' : ''}>Bank / UPI</option>
-                            <option value="credit"${this.state.paid_by === 'credit' ? ' selected' : ''}>Supplier Credit / Opening</option>
+                            <option value="opening"${this.state.paid_by === 'opening' ? ' selected' : ''}>Already owned (opening stock)</option>
+                            <option value="cash"${this.state.paid_by === 'cash' ? ' selected' : ''}>Bought, paid Cash</option>
+                            <option value="bank"${this.state.paid_by === 'bank' ? ' selected' : ''}>Bought, paid Bank / UPI</option>
+                            <option value="credit"${this.state.paid_by === 'credit' ? ' selected' : ''}>Bought on credit from supplier</option>
                           </select>
+                        </label>
+                        <label part="field">
+                          <span>Supplier (required when bought on credit)</span>
+                          <select part="select" data-model="supplier_account_id">
+                            <option value="">— New supplier (type below) —</option>
+                            ${this.state.suppliers
+                              .map(
+                                (a) =>
+                                  `<option value="${esc(a.id)}"${String(a.id) === this.state.supplier_account_id ? ' selected' : ''}>${esc(a.name)}</option>`,
+                              )
+                              .join('')}
+                          </select>
+                          <input type="text" part="input" data-model="new_supplier" value="${esc(this.state.new_supplier)}" placeholder="New supplier name — created as its own account" />
                         </label>
                         <label part="field">
                           <span>Selling / Marketplace price</span>
