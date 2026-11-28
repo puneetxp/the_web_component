@@ -11,6 +11,7 @@ export { renderEmailTemplateHtml, normalizeTemplateKey } from './mail/mail-templ
 export { TheMailAccounts } from './mail/the-mail-accounts';
 export { TheMailHealth } from './mail/the-mail-health';
 export { TheMailSchedules } from './mail/the-mail-schedules';
+export { TheCampaignWizard } from './mail/the-campaign-wizard';
 export { TheMailLog } from './mail/the-mail-log';
 export { TheChipsInput } from './catalog/the-chips-input';
 export { TheCategoryForm } from './catalog/the-category-form';
