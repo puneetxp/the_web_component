@@ -91,6 +91,30 @@ button:disabled { opacity: .55; cursor: default; }
 .checkbox-row { display: flex; align-items: flex-start; gap: 8px; flex-direction: row; font-size: 13px; color: var(--_text); cursor: pointer; }
 .checkbox-row input[type="checkbox"] { width: auto; margin-top: 2px; }
 .section-head { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--_muted); margin: 4px 0 0; }
+.field-col { display: flex; flex-direction: column; gap: 4px; }
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--_label-color); }
+.mini-btn {
+  border: 1px solid var(--_border); background: var(--_surface-2); color: var(--_link);
+  border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600; line-height: 1.4; cursor: pointer;
+}
+.mini-btn:hover { border-color: var(--_primary); }
+.preset-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.preset-btn {
+  border: 1px solid var(--_border); background: var(--_surface-2); color: var(--_text);
+  border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 500; cursor: pointer;
+}
+.preset-btn.active {
+  background: var(--_primary); color: var(--_on-primary); border-color: var(--_primary);
+}
+.inline-add {
+  margin-top: 4px; padding: 10px; border: 1px dashed var(--_border);
+  border-radius: calc(var(--_radius) - 4px); background: var(--_surface-2);
+}
+.empty-prereq {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  font-size: 11px; color: var(--_warn); padding: 4px 8px; border-radius: calc(var(--_radius) - 4px);
+  background: color-mix(in srgb, var(--_warn) 10%, transparent);
+}
 .bar { height: 6px; border-radius: 3px; background: var(--_border); overflow: hidden; }
 .bar > span { display: block; height: 100%; background: var(--_primary); }
 @media (prefers-color-scheme: dark) {

@@ -5,6 +5,7 @@ import "../src/catalog/the-category-form";
 import "../src/catalog/the-product-form";
 import "../src/catalog/the-brand-form";
 import "../src/catalog/the-unit-form";
+import "../src/catalog/the-account-form";
 
 type Route = (url: URL, method: string, body: any) => any;
 let calls: { url: string; method: string; body: any }[] = [];
@@ -212,5 +213,133 @@ describe("<the-brand-form> and <the-unit-form>", () => {
     q<HTMLButtonElement>(unitEl, 'button[type="submit"]').click();
     await tick();
     expect(unitEvents[0]).toEqual({ unit: { id: 5, name: "Dozen" }, payload: { name: "Dozen" } });
+  });
+});
+
+describe("<the-product-form> inline prerequisite quick-add", () => {
+  it("adds missing category and brand inline and selects them immediately", async () => {
+    const cats: any[] = [];
+    const brands: any[] = [];
+    backend((url, method, body) => {
+      if (url.pathname === "/api/islogin/category" && method === "GET") return cats;
+      if (url.pathname === "/api/islogin/category" && method === "POST") {
+        const row = { id: 10, ...body };
+        cats.push(row);
+        return row;
+      }
+      if (url.pathname === "/api/islogin/brand" && method === "GET") return brands;
+      if (url.pathname === "/api/islogin/brand" && method === "POST") {
+        const row = { id: 20, ...body };
+        brands.push(row);
+        return row;
+      }
+      if (url.pathname === "/api/islogin/unit") return [{ id: 1, name: "Pcs" }];
+      return null;
+    });
+
+    const el = await mount("the-product-form");
+    expect(el.shadowRoot!.textContent).toContain("None yet — add one first");
+
+    q<HTMLButtonElement>(el, '[data-action="togglePanel"][data-panel="category"]').click();
+    await tick(2);
+    setModel(el, "newCategoryName", "Printers");
+    q<HTMLButtonElement>(el, '[data-action="saveInlineCategory"]').click();
+    await tick();
+    expect(q<HTMLSelectElement>(el, '[data-model="category_id"]').value).toBe("10");
+
+    q<HTMLButtonElement>(el, '[data-action="togglePanel"][data-panel="brand"]').click();
+    await tick(2);
+    setModel(el, "newBrandName", "Canon");
+    q<HTMLButtonElement>(el, '[data-action="saveInlineBrand"]').click();
+    await tick();
+    expect(q<HTMLSelectElement>(el, '[data-model="brand_id"]').value).toBe("20");
+  });
+});
+
+describe("<the-account-form>", () => {
+  it("supports Supplier preset, inline prerequisite creation (group, GSTN, attribute), and saves account", async () => {
+    const groups: any[] = [];
+    const gstns: any[] = [];
+    const attrs: any[] = [];
+    backend((url, method, body) => {
+      if (url.pathname === "/api/islogin/account_type") {
+        return [{ id: 1, name: "trading" }, { id: 5, name: "bs" }];
+      }
+      if (url.pathname === "/api/islogin/account_type_company" && method === "GET") return groups;
+      if (url.pathname === "/api/islogin/account_type_company" && method === "POST") {
+        const row = { id: 31, name: body.name, account_type_company_id: body.account_type_company_id ?? null };
+        groups.push(row);
+        return row;
+      }
+      if (url.pathname === "/api/islogin/gstn" && method === "GET") return gstns;
+      if (url.pathname === "/api/islogin/gstn" && method === "POST") {
+        const row = { id: 41, ...body };
+        gstns.push(row);
+        return row;
+      }
+      if (url.pathname === "/api/islogin/account_attribute" && method === "GET") return attrs;
+      if (url.pathname === "/api/islogin/account_attribute" && method === "POST") {
+        const row = { id: 51, ...body };
+        attrs.push(row);
+        return row;
+      }
+      if (url.pathname === "/api/islogin/book/1/account" && method === "POST") {
+        return { id: 99, ...body };
+      }
+      return null;
+    });
+
+    const saved: any[] = [];
+    document.addEventListener("the-account-saved", (e) => saved.push((e as CustomEvent).detail));
+
+    const el = await mount("the-account-form", 'endpoint="/api/islogin/book/1/account" preset="supplier"');
+
+    // Supplier preset matches Balance Sheet ("bs", id 5) and warns that Sundry Creditors group is missing
+    expect(q<HTMLSelectElement>(el, '[data-model="account_type_id"]').value).toBe("5");
+    expect(el.shadowRoot!.textContent).toContain("No company groups yet");
+
+    // Inline + Add Group pre-fills Sundry Creditors
+    q<HTMLButtonElement>(el, '[data-action="openSuggestedGroup"]').click();
+    await tick(2);
+    expect(q<HTMLInputElement>(el, '[data-model="newGroupName"]').value).toBe("Sundry Creditors");
+    q<HTMLButtonElement>(el, '[data-action="saveGroup"]').click();
+    await tick();
+    expect(q<HTMLSelectElement>(el, '[data-model="account_type_company_id"]').value).toBe("31");
+
+    // Inline + Add GSTN
+    q<HTMLButtonElement>(el, '[data-action="togglePanel"][data-panel="gstn"]').click();
+    await tick(2);
+    setModel(el, "newGstn", "27abcde1234f1z5");
+    setModel(el, "newGstnTrade", "Apex Hardware");
+    q<HTMLButtonElement>(el, '[data-action="saveGstn"]').click();
+    await tick();
+    expect(q<HTMLSelectElement>(el, '[data-model="gstn_id"]').value).toBe("41");
+
+    // Inline + Add Attribute for Balance Sheet (account_type_id = 5)
+    q<HTMLButtonElement>(el, '[data-action="togglePanel"][data-panel="attr"]').click();
+    await tick(2);
+    setModel(el, "newAttrName", "Payment Terms");
+    q<HTMLButtonElement>(el, '[data-action="saveAttr"]').click();
+    await tick();
+
+    // Fill attribute value & supplier account name and save
+    const attrInput = q<HTMLInputElement>(el, '[data-attr-id="51"]');
+    attrInput.value = "Net 30";
+    attrInput.dispatchEvent(new Event("input", { bubbles: true }));
+    setModel(el, "name", "Apex Hardware Supplies");
+
+    q<HTMLButtonElement>(el, 'button[type="submit"]').click();
+    await tick();
+
+    const postAcc = calls.find((c) => c.url === "/api/islogin/book/1/account" && c.method === "POST");
+    expect(postAcc?.body).toEqual({
+      name: "Apex Hardware Supplies",
+      account_type_id: 5,
+      account_type_company_id: 31,
+      gstn_id: 41,
+      attributes: [{ account_attribute_id: 51, name: "Net 30" }],
+    });
+    expect(saved).toHaveLength(1);
+    expect(saved[0].account.id).toBe(99);
   });
 });

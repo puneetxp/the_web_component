@@ -91,6 +91,15 @@
     accounts-endpoint="/api/islogin/book/1/account"
   ></the-product-form>
 
+  <the-account-form
+    endpoint="/api/islogin/book/1/account"
+    types-endpoint="/api/islogin/account_type"
+    company-types-endpoint="/api/islogin/account_type_company"
+    gstns-endpoint="/api/islogin/gstn"
+    attributes-endpoint="/api/islogin/account_attribute"
+    preset="supplier"
+  ></the-account-form>
+
   <div class="event-log">
     <strong>DOM Event Log (<code>the-*</code> events emitted to host):</strong>
     <pre id="log">Waiting for interaction…</pre>
@@ -110,7 +119,7 @@
     stage.setAttribute("data-the-theme", mode);
     document.body.style.background = mode === "dark" ? "#020617" : "#f8fafc";
     document.body.style.color = mode === "dark" ? "#e2e8f0" : "#0f172a";
-    stage.querySelectorAll("the-category-form, the-product-form, the-brand-form, the-unit-form, the-chips-input")
+    stage.querySelectorAll("the-category-form, the-product-form, the-brand-form, the-unit-form, the-chips-input, the-account-form")
       .forEach((el) => el.setAttribute("theme", mode));
   };
 
@@ -122,7 +131,7 @@
     setThemePreset(btn.dataset.themePreset, btn.dataset.mode);
   });
 
-  for (const evName of ["the-category-saved", "the-product-saved", "the-brand-saved", "the-unit-saved", "the-chips-change", "the-cancel"]) {
+  for (const evName of ["the-category-saved", "the-product-saved", "the-brand-saved", "the-unit-saved", "the-account-saved", "the-chips-change", "the-cancel"]) {
     stage.addEventListener(evName, (e) => {
       const line = `[${new Date().toLocaleTimeString()}] ${evName}: ${JSON.stringify(e.detail)}`;
       log.textContent = log.textContent === "Waiting for interaction…" ? line : `${line}\n${log.textContent}`;

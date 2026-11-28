@@ -80,14 +80,15 @@ export function mergeChips(existing: string[], incoming: string): string[] {
   return next;
 }
 
-/** Builds sorted `"Parent › Child"` category options, excluding an edited item and its descendants. */
-export function buildCategoryTreeOptions(
-  categories: CategoryNode[],
+/** Builds sorted `"Parent › Child"` tree options for any self-referential model, excluding an edited node and its descendants. */
+export function buildTreeOptions<T extends { id: number; name: string }>(
+  nodes: T[],
+  parentKey: keyof T,
   excludeId?: number,
 ): Array<{ value: string; label: string }> {
-  const byId = new Map<number, CategoryNode>();
-  for (const cat of categories) {
-    if (cat && typeof cat.id === 'number') byId.set(cat.id, cat);
+  const byId = new Map<number, T>();
+  for (const node of nodes) {
+    if (node && typeof node.id === 'number') byId.set(node.id, node);
   }
 
   const blocked = new Set<number>();
@@ -96,31 +97,40 @@ export function buildCategoryTreeOptions(
     let added = true;
     while (added) {
       added = false;
-      for (const cat of categories) {
-        if (!blocked.has(cat.id) && cat.category_id && blocked.has(Number(cat.category_id))) {
-          blocked.add(cat.id);
+      for (const node of nodes) {
+        const pid = node[parentKey];
+        if (!blocked.has(node.id) && pid && blocked.has(Number(pid))) {
+          blocked.add(node.id);
           added = true;
         }
       }
     }
   }
 
-  const fullPath = (node: CategoryNode): string => {
+  const fullPath = (node: T): string => {
     const parts: string[] = [node.name];
     const visited = new Set<number>([node.id]);
-    let parentId = node.category_id ? Number(node.category_id) : 0;
+    let parentId = node[parentKey] ? Number(node[parentKey]) : 0;
     while (parentId > 0 && !visited.has(parentId)) {
       visited.add(parentId);
       const parent = byId.get(parentId);
       if (!parent) break;
       parts.unshift(parent.name);
-      parentId = parent.category_id ? Number(parent.category_id) : 0;
+      parentId = parent[parentKey] ? Number(parent[parentKey]) : 0;
     }
     return parts.join(' › ');
   };
 
-  return categories
-    .filter((c) => !blocked.has(c.id))
-    .map((c) => ({ value: String(c.id), label: fullPath(c) }))
+  return nodes
+    .filter((n) => !blocked.has(n.id))
+    .map((n) => ({ value: String(n.id), label: fullPath(n) }))
     .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Builds sorted `"Parent › Child"` category options, excluding an edited item and its descendants. */
+export function buildCategoryTreeOptions(
+  categories: CategoryNode[],
+  excludeId?: number,
+): Array<{ value: string; label: string }> {
+  return buildTreeOptions(categories, 'category_id', excludeId);
 }

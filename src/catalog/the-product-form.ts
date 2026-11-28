@@ -1,5 +1,5 @@
 import { define, esc, TheElement } from '../core/the-element';
-import { buildCategoryTreeOptions, CategoryNode, toItems, unwrapEntity } from './helpers';
+import { buildCategoryTreeOptions, CategoryNode, slugify, toItems, unwrapEntity } from './helpers';
 
 /**
  * <the-product-form
@@ -54,6 +54,12 @@ interface State {
   low_stock: string;
   public_price: string;
   publish_online: boolean;
+  inlinePanel: '' | 'category' | 'brand' | 'unit';
+  inlineBusy: boolean;
+  newCategoryName: string;
+  newCategoryParentId: string;
+  newBrandName: string;
+  newUnitName: string;
   loading: boolean;
   busy: boolean;
   error: string;
@@ -87,6 +93,12 @@ export class TheProductForm extends TheElement<State> {
     low_stock: '3',
     public_price: '',
     publish_online: true,
+    inlinePanel: '',
+    inlineBusy: false,
+    newCategoryName: '',
+    newCategoryParentId: '',
+    newBrandName: '',
+    newUnitName: '',
     loading: false,
     busy: false,
     error: '',
@@ -113,6 +125,17 @@ export class TheProductForm extends TheElement<State> {
       if (target?.dataset?.['model'] === 'add_to_stock') {
         this.render();
       }
+    });
+    this.root.addEventListener('keydown', (ev) => {
+      const e = ev as KeyboardEvent;
+      if (e.key !== 'Enter') return;
+      const target = e.target as HTMLElement | null;
+      const kind = target?.dataset?.['inlineKind'];
+      if (!kind) return;
+      e.preventDefault();
+      if (kind === 'category') void this.saveInlineCategory().catch((err) => this.failInline(err));
+      if (kind === 'brand') void this.saveInlineBrand().catch((err) => this.failInline(err));
+      if (kind === 'unit') void this.saveInlineUnit().catch((err) => this.failInline(err));
     });
     this.root.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -185,9 +208,81 @@ export class TheProductForm extends TheElement<State> {
 
   protected override actions = {
     runAi: () => this.runAiLookup(),
+    togglePanel: (el: HTMLElement) => {
+      const panel = (el.dataset['panel'] || '') as State['inlinePanel'];
+      this.set({ inlinePanel: this.state.inlinePanel === panel ? '' : panel, error: '' });
+    },
+    closePanel: () => this.set({ inlinePanel: '', error: '' }),
+    saveInlineCategory: () => this.saveInlineCategory(),
+    saveInlineBrand: () => this.saveInlineBrand(),
+    saveInlineUnit: () => this.saveInlineUnit(),
     save: () => this.saveProduct(),
     cancel: () => this.emit('the-cancel', {}),
   };
+
+  private failInline(err: unknown) {
+    this.set({ inlineBusy: false, error: err instanceof Error ? err.message : String(err) });
+  }
+
+  private async saveInlineCategory() {
+    const name = this.state.newCategoryName.trim();
+    if (!name) {
+      this.set({ error: 'Category name is required.' });
+      return;
+    }
+    this.set({ inlineBusy: true, error: '' });
+    const payload: Record<string, unknown> = { name, slug: slugify(name) };
+    if (this.state.newCategoryParentId) payload['category_id'] = Number(this.state.newCategoryParentId);
+    const res = await this.api().post<unknown>(this.attrPath('categories-endpoint', '/api/islogin/category'), payload);
+    const created = unwrapEntity<CategoryNode>(res);
+    const nextCats = created?.id ? [...this.state.categories.filter((c) => c.id !== created.id), created] : this.state.categories;
+    this.set({
+      categories: nextCats,
+      category_id: created?.id ? String(created.id) : this.state.category_id,
+      inlinePanel: '',
+      inlineBusy: false,
+      newCategoryName: '',
+      newCategoryParentId: '',
+    });
+  }
+
+  private async saveInlineBrand() {
+    const name = this.state.newBrandName.trim();
+    if (!name) {
+      this.set({ error: 'Brand name is required.' });
+      return;
+    }
+    this.set({ inlineBusy: true, error: '' });
+    const res = await this.api().post<unknown>(this.attrPath('brands-endpoint', '/api/islogin/brand'), { name });
+    const created = unwrapEntity<RefItem>(res);
+    const nextBrands = created?.id ? [...this.state.brands.filter((b) => b.id !== created.id), created] : this.state.brands;
+    this.set({
+      brands: nextBrands,
+      brand_id: created?.id ? String(created.id) : this.state.brand_id,
+      inlinePanel: '',
+      inlineBusy: false,
+      newBrandName: '',
+    });
+  }
+
+  private async saveInlineUnit() {
+    const name = this.state.newUnitName.trim();
+    if (!name) {
+      this.set({ error: 'Unit name is required.' });
+      return;
+    }
+    this.set({ inlineBusy: true, error: '' });
+    const res = await this.api().post<unknown>(this.attrPath('units-endpoint', '/api/islogin/unit'), { name });
+    const created = unwrapEntity<RefItem>(res);
+    const nextUnits = created?.id ? [...this.state.units.filter((u) => u.id !== created.id), created] : this.state.units;
+    this.set({
+      units: nextUnits,
+      unit_id: created?.id ? String(created.id) : this.state.unit_id,
+      inlinePanel: '',
+      inlineBusy: false,
+      newUnitName: '',
+    });
+  }
 
   private findMatchId(list: RefItem[], rawName: unknown): string {
     if (typeof rawName !== 'string' || !rawName.trim()) return '';
@@ -394,8 +489,13 @@ export class TheProductForm extends TheElement<State> {
             />
           </label>
 
-          <label part="field">
-            <span>Unit of measurement *</span>
+          <div class="field-col" part="field">
+            <div class="field-head">
+              <span>Unit of measurement *</span>
+              <button type="button" class="mini-btn" part="button" data-action="togglePanel" data-panel="unit">
+                ${this.state.inlinePanel === 'unit' ? 'Close' : '+ Add Unit'}
+              </button>
+            </div>
             <select part="select" required data-model="unit_id">
               <option value=""${this.state.unit_id === '' ? ' selected' : ''}>Select unit…</option>
               ${this.state.units
@@ -405,10 +505,36 @@ export class TheProductForm extends TheElement<State> {
                 )
                 .join('')}
             </select>
-          </label>
+            ${
+              this.state.inlinePanel !== 'unit' && !this.state.loading && this.state.units.length === 0
+                ? `<div class="empty-prereq"><span>None yet — add one first</span><button type="button" class="mini-btn" data-action="togglePanel" data-panel="unit">Add Unit</button></div>`
+                : ''
+            }
+            ${
+              this.state.inlinePanel === 'unit'
+                ? `<div class="inline-add stack">
+                    <label part="field">
+                      <span>Unit name *</span>
+                      <input type="text" part="input" data-model="newUnitName" data-inline-kind="unit" value="${esc(this.state.newUnitName)}" placeholder="e.g. Pcs, Kg, Box" />
+                    </label>
+                    <div class="row">
+                      <button type="button" class="primary" part="button-primary" data-action="saveInlineUnit" ${this.state.inlineBusy ? 'disabled' : ''}>
+                        ${this.state.inlineBusy ? 'Saving…' : 'Save Unit'}
+                      </button>
+                      <button type="button" part="button" data-action="closePanel" ${this.state.inlineBusy ? 'disabled' : ''}>Cancel</button>
+                    </div>
+                  </div>`
+                : ''
+            }
+          </div>
 
-          <label part="field">
-            <span>Category</span>
+          <div class="field-col" part="field">
+            <div class="field-head">
+              <span>Category</span>
+              <button type="button" class="mini-btn" part="button" data-action="togglePanel" data-panel="category">
+                ${this.state.inlinePanel === 'category' ? 'Close' : '+ Add Category'}
+              </button>
+            </div>
             <select part="select" data-model="category_id">
               <option value=""${this.state.category_id === '' ? ' selected' : ''}>Select a category…</option>
               ${catOpts
@@ -418,10 +544,48 @@ export class TheProductForm extends TheElement<State> {
                 )
                 .join('')}
             </select>
-          </label>
+            ${
+              this.state.inlinePanel !== 'category' && !this.state.loading && this.state.categories.length === 0
+                ? `<div class="empty-prereq"><span>None yet — add one first</span><button type="button" class="mini-btn" data-action="togglePanel" data-panel="category">Add Category</button></div>`
+                : ''
+            }
+            ${
+              this.state.inlinePanel === 'category'
+                ? `<div class="inline-add stack">
+                    <label part="field">
+                      <span>Category name *</span>
+                      <input type="text" part="input" data-model="newCategoryName" data-inline-kind="category" value="${esc(this.state.newCategoryName)}" placeholder="e.g. Laptops" />
+                    </label>
+                    <label part="field">
+                      <span>Parent category (optional)</span>
+                      <select part="select" data-model="newCategoryParentId">
+                        <option value=""${this.state.newCategoryParentId === '' ? ' selected' : ''}>None (top level)</option>
+                        ${catOpts
+                          .map(
+                            (opt) =>
+                              `<option value="${esc(opt.value)}"${opt.value === this.state.newCategoryParentId ? ' selected' : ''}>${esc(opt.label)}</option>`,
+                          )
+                          .join('')}
+                      </select>
+                    </label>
+                    <div class="row">
+                      <button type="button" class="primary" part="button-primary" data-action="saveInlineCategory" ${this.state.inlineBusy ? 'disabled' : ''}>
+                        ${this.state.inlineBusy ? 'Saving…' : 'Save Category'}
+                      </button>
+                      <button type="button" part="button" data-action="closePanel" ${this.state.inlineBusy ? 'disabled' : ''}>Cancel</button>
+                    </div>
+                  </div>`
+                : ''
+            }
+          </div>
 
-          <label part="field">
-            <span>Brand</span>
+          <div class="field-col" part="field">
+            <div class="field-head">
+              <span>Brand</span>
+              <button type="button" class="mini-btn" part="button" data-action="togglePanel" data-panel="brand">
+                ${this.state.inlinePanel === 'brand' ? 'Close' : '+ Add Brand'}
+              </button>
+            </div>
             <select part="select" data-model="brand_id">
               <option value=""${this.state.brand_id === '' ? ' selected' : ''}>Select a brand (optional)…</option>
               ${this.state.brands
@@ -431,7 +595,28 @@ export class TheProductForm extends TheElement<State> {
                 )
                 .join('')}
             </select>
-          </label>
+            ${
+              this.state.inlinePanel !== 'brand' && !this.state.loading && this.state.brands.length === 0
+                ? `<div class="empty-prereq"><span>None yet — add one first</span><button type="button" class="mini-btn" data-action="togglePanel" data-panel="brand">Add Brand</button></div>`
+                : ''
+            }
+            ${
+              this.state.inlinePanel === 'brand'
+                ? `<div class="inline-add stack">
+                    <label part="field">
+                      <span>Brand name *</span>
+                      <input type="text" part="input" data-model="newBrandName" data-inline-kind="brand" value="${esc(this.state.newBrandName)}" placeholder="e.g. Logitech, Dell" />
+                    </label>
+                    <div class="row">
+                      <button type="button" class="primary" part="button-primary" data-action="saveInlineBrand" ${this.state.inlineBusy ? 'disabled' : ''}>
+                        ${this.state.inlineBusy ? 'Saving…' : 'Save Brand'}
+                      </button>
+                      <button type="button" part="button" data-action="closePanel" ${this.state.inlineBusy ? 'disabled' : ''}>Cancel</button>
+                    </div>
+                  </div>`
+                : ''
+            }
+          </div>
 
           <label class="field-wide" part="field">
             <span>Tagline / Short head</span>

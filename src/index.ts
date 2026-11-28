@@ -18,3 +18,4 @@ export { TheCategoryForm } from './catalog/the-category-form';
 export { TheProductForm } from './catalog/the-product-form';
 export { TheBrandForm } from './catalog/the-brand-form';
 export { TheUnitForm } from './catalog/the-unit-form';
+export { TheAccountForm } from './catalog/the-account-form';

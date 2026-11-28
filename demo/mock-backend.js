@@ -319,6 +319,25 @@ const catalogAccounts = [
   { id: 10, name: "Stock Inventory" },
   { id: 11, name: "Warehouse B" },
 ];
+const catalogAccountTypes = [
+  { id: 1, name: "trading" },
+  { id: 2, name: "pl" },
+  { id: 3, name: "manufacture" },
+  { id: 4, name: "appropriation" },
+  { id: 5, name: "bs" },
+  { id: 6, name: "stock" },
+];
+const catalogCompanyGroups = [
+  { id: 1, name: "Sundry Debtors", account_type_company_id: null },
+  { id: 2, name: "Bank Accounts", account_type_company_id: null },
+];
+const catalogGstns = [
+  { id: 1, gstn: "27ABCDE1234F1Z5", tradename: "INTAX Demo Pvt Ltd", status: "active" },
+];
+const catalogAccountAttributes = [
+  { id: 1, name: "Phone", account_type_id: 5 },
+  { id: 2, name: "Payment Terms", account_type_id: 5 },
+];
 const catalogStock = [];
 
 const before3 = window.fetch;
@@ -410,9 +429,49 @@ window.fetch = async (input, init = {}) => {
     }
   }
 
-  if (/\/book\/\d+\/account$/.test(p) && method === "GET") {
-    await wait(100);
-    return json(catalogAccounts);
+  if (/\/book\/\d+\/account$/.test(p)) {
+    await wait(120);
+    if (method === "GET") return json(catalogAccounts);
+    if (method === "POST") {
+      const item = { id: catalogAccounts.length + 12, ...body };
+      catalogAccounts.push({ id: item.id, name: item.name });
+      return json(item, 201);
+    }
+  }
+
+  if (p.endsWith("/account_type") && method === "GET") {
+    await wait(80);
+    return json(catalogAccountTypes);
+  }
+
+  if (p.endsWith("/account_type_company")) {
+    await wait(120);
+    if (method === "GET") return json(catalogCompanyGroups);
+    if (method === "POST") {
+      const item = { id: catalogCompanyGroups.length + 1, name: body.name, account_type_company_id: body.account_type_company_id ?? null };
+      catalogCompanyGroups.push(item);
+      return json(item, 201);
+    }
+  }
+
+  if (p.endsWith("/gstn")) {
+    await wait(120);
+    if (method === "GET") return json(catalogGstns);
+    if (method === "POST") {
+      const item = { id: catalogGstns.length + 1, gstn: body.gstn, tradename: body.tradename ?? null, status: body.status ?? "active" };
+      catalogGstns.push(item);
+      return json(item, 201);
+    }
+  }
+
+  if (p.endsWith("/account_attribute")) {
+    await wait(120);
+    if (method === "GET") return json(catalogAccountAttributes);
+    if (method === "POST") {
+      const item = { id: catalogAccountAttributes.length + 1, name: body.name, account_type_id: Number(body.account_type_id) };
+      catalogAccountAttributes.push(item);
+      return json(item, 201);
+    }
   }
 
   if (/\/book\/\d+\/stock$/.test(p) && method === "POST") {

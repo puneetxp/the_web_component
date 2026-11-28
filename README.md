@@ -16,6 +16,7 @@ Each app only changes colours and fonts (CSS variables); behaviour stays the sam
 | `<the-product-form>` | Create products with category/brand/unit selectors, optional AI autofill, and optional opening stock | `{endpoint}`, `{categories,brands,units}-endpoint` |
 | `<the-brand-form>` | Create catalog brands | `{endpoint}` (`/api/islogin/brand`) |
 | `<the-unit-form>` | Create measurement units | `{endpoint}` (`/api/islogin/unit`) |
+| `<the-account-form>` | Create ledger accounts & suppliers (`Supplier / Vendor`, `Customer`, `Bank`, `Cash`, `Expense`, `Income`, `Asset`, `Stock`) with inline prerequisite creation for Company Groups, GSTNs, and Account Attributes | `{endpoint}`, `account_type`, `account_type_company`, `gstn`, `account_attribute` |
 | `<editable-list>`, `<wysiwyg-bs>` | the first prototypes (root of this repo) | none |
 
 ```bash

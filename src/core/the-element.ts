@@ -78,6 +78,15 @@ export abstract class TheElement<S extends Record<string, any>> extends HTMLElem
 
   protected render() {
     this.root.innerHTML = `<style>${THEME_CSS}${this.styles()}</style>${this.view()}`;
+    for (const sel of this.root.querySelectorAll<HTMLSelectElement>('select[data-model]')) {
+      const key = sel.dataset['model'];
+      if (key && key in this.state) {
+        const val = String((this.state as any)[key] ?? '');
+        if ([...sel.options].some((o) => o.value === val)) {
+          sel.value = val;
+        }
+      }
+    }
   }
 
   /** The host app's backend, called with the user's session. */
