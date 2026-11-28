@@ -10,9 +10,12 @@ import { define, esc, TheElement, when } from '../core/the-element';
  * Backend (the host forwards to the_campaign /v1 with its key):
  *   GET {endpoint}/v1/sends?status=&email=     GET {endpoint}/v1/events?email=&event=
  *   GET {endpoint}/v1/suppressions?email=      DELETE {endpoint}/v1/suppressions/:email
+ *   POST {endpoint}/v1/sends/retry {since?}    → {requeued, skipped, next_day}
+ * "Retry failed" puts today's failed outreach mail back in the queue (after an account was fixed):
+ * address problems are never retried. Account trouble is also retried by itself every 30 minutes.
  * Only addresses blocked by hand ("manual") can be unblocked here: unsubscribes, complaints and
  * bounces stay blocked (the law and the providers both expect that).
- * Event: the-unblocked {email}.
+ * Events: the-unblocked {email}, the-retried {requeued, skipped, next_day}.
  */
 
 interface Send {
@@ -102,7 +105,23 @@ export class TheMailLog extends TheElement<State> {
       this.set({ expandedSendId: this.state.expandedSendId === id ? '' : id });
     },
     unblock: (el: HTMLElement) => this.unblock(el.dataset['email']!),
+    retry: () => this.retry(),
   };
+
+  /** Today's failed outreach back into the queue. */
+  private async retry() {
+    this.set({ busy: true, error: '', notice: '' });
+    const r = await this.api().post<{ requeued: number; skipped: number; next_day: number }>(
+      `${this.endpoint()}/v1/sends/retry`,
+      {},
+    );
+    this.emit('the-retried', r);
+    const notice = `${r.requeued} failed mail${r.requeued === 1 ? '' : 's'} back in today's queue` +
+      (r.next_day ? `; ${r.next_day} wait for the next sending day` : '') +
+      (r.skipped ? `; ${r.skipped} not retried (address problems, or already sent)` : '') + '.';
+    await this.load(); // load() clears the notice, so set it after
+    this.set({ busy: false, notice });
+  }
 
   private endpoint() {
     return (this.getAttribute('endpoint') ?? '/api/isuper/email-template/campaign').replace(/\/+$/, '');
@@ -203,6 +222,7 @@ export class TheMailLog extends TheElement<State> {
     ${filter}
     <button class="primary" data-action="search" ${s.busy ? 'disabled' : ''}>${s.busy ? 'Loading…' : 'Search'}</button>
     ${s.email ? '<button class="link" data-action="clear">Clear</button>' : ''}
+    ${s.tab === 'sends' ? `<button data-action="retry" ${s.busy ? 'disabled' : ''} title="Today's failed outreach mail goes back into the queue">Retry failed</button>` : ''}
   </div>
   ${s.notice ? `<div class="notice info">${esc(s.notice)}</div>` : ''}
   ${this.errorView()}
