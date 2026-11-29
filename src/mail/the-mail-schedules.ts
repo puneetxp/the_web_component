@@ -237,6 +237,11 @@ export class TheMailSchedules extends TheElement<State> {
       .days button.on { background: var(--_primary); color: var(--_on-primary); border-color: var(--_primary); }
       .stat { display: inline-block; margin-right: 10px; }
       .sends { grid-column: 1 / -1; max-height: 260px; overflow: auto; }
+      /* Narrow (a phone): one column, the buttons go under the text. */
+      @container (max-width: 560px) {
+        .sch { grid-template-columns: 1fr; }
+        .stat { margin-right: 8px; }
+      }
       .sends table { width: 100%; border-collapse: collapse; font-size: 12px; }
       .sends td, .sends th { text-align: left; padding: 3px 6px; border-top: 1px solid var(--_border); }
     `;

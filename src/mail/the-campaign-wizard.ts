@@ -370,6 +370,16 @@ export class TheCampaignWizard extends TheElement<State> {
       table { width: 100%; border-collapse: collapse; }
       td, th { padding: 4px 6px; border-bottom: 1px solid var(--_border); text-align: left; }
       td.n, th.n { text-align: right; }
+      /* Narrow (a phone): steps on one row, numbers only except the current one; choices stacked. */
+      @container (max-width: 560px) {
+        .steps { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+        .steps button { flex: none; padding: 6px 12px; }
+        .steps button:not(.on) .lbl { display: none; }
+        .choice, .choice.src { grid-template-columns: 1fr; }
+        .cats { grid-template-columns: 1fr; }
+        iframe { height: 360px; }
+        table { font-size: 12px; }
+      }
     `;
   }
 
@@ -377,7 +387,7 @@ export class TheCampaignWizard extends TheElement<State> {
     const s = this.state;
     if (s.started) return this.doneView();
     const stepper = STEPS.map((t, i) =>
-      `<button data-action="go" data-step="${i + 1}" class="${s.step === i + 1 ? 'on' : s.step > i + 1 ? 'done' : ''}">${i + 1}. ${esc(t)}</button>`
+      `<button data-action="go" data-step="${i + 1}" class="${s.step === i + 1 ? 'on' : s.step > i + 1 ? 'done' : ''}" title="${esc(t)}" aria-label="Step ${i + 1}: ${esc(t)}">${i + 1}<span class="lbl">. ${esc(t)}</span></button>`
     ).join('');
     const body = [this.mailView, this.whatView, this.whoView, this.protectView, this.checkView][s.step - 1].call(this);
     return `

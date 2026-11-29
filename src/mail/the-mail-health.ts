@@ -99,6 +99,14 @@ export class TheMailHealth extends TheElement<State> {
       .acc { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-top: 1px solid var(--_border); }
       .alert { font-size: 13px; padding: 6px 0; border-top: 1px solid var(--_border); }
       .num { font-size: 18px; font-weight: 600; }
+      :host([compact]) .card { padding: 10px 12px; }
+      /* Narrow (a phone): one line. The headline is cut with … and the whole text is its title. */
+      @container (max-width: 560px) {
+        :host([compact]) .banner { flex-wrap: nowrap; gap: 8px; }
+        :host([compact]) .banner .head { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+        :host([compact]) .banner .week, :host([compact]) .banner .spread { display: none; }
+        :host([compact]) .banner .today { white-space: nowrap; }
+      }
     `;
   }
 
@@ -121,9 +129,9 @@ export class TheMailHealth extends TheElement<State> {
     if (!h) return `<div class="card">${this.errorView() || '<span class="muted">Loading mail health…</span>'}</div>`;
     const top = this.headline(h);
     const w = h.last_7_days;
-    const banner = `<div class="banner"><span class="dot ${top.cls}"></span><b>${esc(top.text)}</b>
-      <span class="muted">· today ${h.today.sent} of ${h.today.cap}</span>
-      ${w.sent ? `<span class="muted">· 7 days: bounces <span class="${w.hard_bounce_rate >= SAFE.bounce ? 'warn' : 'good'}">${pct(w.hard_bounce_rate)}</span>, complaints <span class="${w.spam_rate >= SAFE.spam ? 'warn' : 'good'}">${pct(w.spam_rate, 2)}</span></span>` : ''}
+    const banner = `<div class="banner" title="${esc(top.text)}"><span class="dot ${top.cls}"></span><b class="head">${esc(top.text)}</b>
+      <span class="muted today">· today ${h.today.sent} of ${h.today.cap}</span>
+      ${w.sent ? `<span class="muted week">· 7 days: bounces <span class="${w.hard_bounce_rate >= SAFE.bounce ? 'warn' : 'good'}">${pct(w.hard_bounce_rate)}</span>, complaints <span class="${w.spam_rate >= SAFE.spam ? 'warn' : 'good'}">${pct(w.spam_rate, 2)}</span></span>` : ''}
       <span class="spread"></span><button class="link" data-action="reload" ${s.loading ? 'disabled' : ''}>${s.loading ? 'Loading…' : 'Refresh'}</button></div>`;
     if (this.hasAttribute('compact')) return `<div class="card">${banner}${this.errorView()}</div>`;
 
