@@ -36,6 +36,12 @@ export class TheApi {
         `HTTP ${res.status}`;
       throw new Error(msg);
     }
+    // A read must answer with JSON. An empty or HTML 200 (a PHP error page, a login page, a proxy
+    // that could not encode its answer) would otherwise reach the component as null.
+    if (data === null && method === 'GET') {
+      const what = text.trim() ? `not JSON: ${text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)}` : 'an empty answer';
+      throw new Error(`${path.split('?')[0]} sent ${what} (HTTP ${res.status})`);
+    }
     return data as T;
   }
 

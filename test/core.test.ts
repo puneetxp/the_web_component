@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { TheApi } from '../src/core/api';
 import { localDate, when } from '../src/core/the-element';
 import { THEME_CSS } from '../src/core/theme';
 
@@ -20,5 +21,27 @@ describe('core helpers', () => {
     expect(THEME_CSS).toContain('min-width: 0');
     expect(THEME_CSS).toContain('--the-link-dark');
     expect(THEME_CSS).toContain('--the-good-dark');
+  });
+});
+
+describe('TheApi', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const reply = (body: string, status = 200) =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status })));
+
+  it('a GET that answers 200 with nothing or with HTML is an error, not null', async () => {
+    const api = new TheApi('');
+    reply('');
+    await expect(api.get('/api/x/campaign/v1/templates?a=1')).rejects.toThrow('/api/x/campaign/v1/templates sent an empty answer (HTTP 200)');
+    reply('<html><body>Fatal error: out of memory</body></html>');
+    await expect(api.get('/api/x/v1/templates')).rejects.toThrow('not JSON: Fatal error: out of memory');
+  });
+
+  it('JSON still comes through; an empty answer to a write is fine', async () => {
+    const api = new TheApi('');
+    reply('{"templates":[]}');
+    await expect(api.get('/v1/templates')).resolves.toEqual({ templates: [] });
+    reply('', 200);
+    await expect(api.delete('/v1/suppressions/a%40b.in')).resolves.toBeNull();
   });
 });
