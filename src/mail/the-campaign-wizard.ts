@@ -21,6 +21,8 @@ import './the-mail-accounts';
  *   GET {endpoint}/providers   GET {endpoint}/v1/templates   GET {endpoint}/v1/templates/:key
  *   GET {endpoint}/v1/leads/facets?…   POST {endpoint}/v1/schedules   PATCH {endpoint}/v1/schedules/:id
  * Events: the-campaign-started {schedules: [{id, template, category}], paused}.
+ * Schedules are created paused unless "Start sending now" is ticked; the attribute start-now ticks it
+ * from the start.
  */
 
 interface Account {
@@ -131,7 +133,9 @@ export class TheCampaignWizard extends TheElement<State> {
     days: [1, 2, 3, 4, 5, 6],
     from: '09:00',
     to: '19:00',
-    startNow: true,
+    // Paused by default: a first run should not start mailing by accident. start-now="" on the
+    // element ticks it from the start (a host that wants the old behaviour).
+    startNow: false,
     split: true,
     freshDays: '30',
     previewCategory: '',
@@ -173,6 +177,7 @@ export class TheCampaignWizard extends TheElement<State> {
   }
 
   protected override async init() {
+    if (this.hasAttribute('start-now')) this.state.startNow = true;
     this.root.addEventListener('the-account-added', () => void this.loadProviders());
     const api = this.api();
     const [t] = await Promise.all([
@@ -518,9 +523,10 @@ ${s.previewHtml
       ? `<div><b>Subject:</b> ${esc(s.previewSubject)} <span class="muted">(sample lead)</span></div>
          <iframe sandbox="" srcdoc="${esc(s.previewHtml)}"></iframe>`
       : (s.previewCategory ? '<div class="muted">No template saved for this category.</div>' : '')}
-<label class="row" style="align-items:center;gap:6px"><input type="checkbox" data-model="startNow" ${s.startNow ? 'checked' : ''} style="width:auto"> Start sending now (untick to create it paused and resume it later)</label>
+<label class="row" style="align-items:center;gap:6px"><input type="checkbox" data-model="startNow" ${s.startNow ? 'checked' : ''} style="width:auto"> Start sending now (left unticked, the campaign is created paused: check it in Outreach schedules, then resume it)</label>
 <div class="row"><span class="spread"></span><button class="primary" data-action="start" ${s.busy || !ta ? 'disabled' : ''}>${
-      s.busy === 'start' ? 'Starting…' : `Start campaign (${s.picked.length} categor${s.picked.length === 1 ? 'y' : 'ies'})`
+      s.busy === 'start' ? 'Starting…'
+        : `${s.startNow ? 'Start campaign' : 'Create campaign, paused'} (${s.picked.length} categor${s.picked.length === 1 ? 'y' : 'ies'})`
     }</button></div>`;
   }
 

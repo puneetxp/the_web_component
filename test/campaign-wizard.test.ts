@@ -53,9 +53,10 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 async function settle() {
   for (let i = 0; i < 10; i++) await tick();
 }
-async function mount() {
+async function mount(attrs: Record<string, string> = {}) {
   const el = document.createElement("the-campaign-wizard");
   el.setAttribute("endpoint", "/api/isuper/mail/campaign");
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   document.body.appendChild(el);
   await settle();
   return el;
@@ -98,6 +99,10 @@ describe("<the-campaign-wizard>", () => {
     expect(calls.some((c) => c.url.includes("pool=fresh") && c.url.includes("registered_within_days=90"))).toBe(true);
     expect(calls.some((c) => c.url.includes("/v1/leads/facets") && c.url.includes("own_gap_days=30") && c.url.includes("cooldown_days=365"))).toBe(true);
     expect($(el, "iframe")).not.toBeNull();
+    const now = $(el, 'input[data-model="startNow"]') as HTMLInputElement;
+    expect(now.checked).toBe(false); // paused unless ticked
+    now.checked = true;
+    now.dispatchEvent(new Event("change", { bubbles: true }));
     await click(el, '[data-action="start"]');
     const posts = calls.filter((c) => c.method === "POST" && c.url.endsWith("/v1/schedules"));
     expect(posts.map((c) => [c.body.template, c.body.filter.pool, c.body.filter.share])).toEqual([
@@ -126,13 +131,20 @@ describe("<the-campaign-wizard>", () => {
     split.checked = false;
     split.dispatchEvent(new Event("change", { bubbles: true }));
     await click(el, '[data-action="next"]');
-    const box = $(el, 'input[data-model="startNow"]') as HTMLInputElement;
-    box.checked = false;
-    box.dispatchEvent(new Event("change", { bubbles: true }));
+    // Left as it is: paused by default.
+    expect(el.shadowRoot!.textContent).toContain("Create campaign, paused");
     await click(el, '[data-action="start"]');
     const posts = calls.filter((c) => c.method === "POST" && c.url.endsWith("/v1/schedules"));
     expect(posts.map((c) => [c.body.template, c.body.filter.category])).toEqual([["std-billing-intro", "General / Unclassified"]]);
     expect(calls.filter((c) => c.method === "PATCH").map((c) => c.body)).toEqual([{ status: "paused" }]);
     expect(el.shadowRoot!.textContent).toContain("Campaign created (paused)");
+  });
+
+  it("start-now ticks Start sending now from the beginning", async () => {
+    backend();
+    const el = await mount({ "start-now": "" });
+    for (let i = 0; i < 4; i++) await click(el, '[data-action="next"]');
+    expect(($(el, 'input[data-model="startNow"]') as HTMLInputElement).checked).toBe(true);
+    expect(el.shadowRoot!.textContent).toContain("Start campaign (");
   });
 });
