@@ -77,7 +77,8 @@ describe("<the-mail-health>", () => {
 describe("<the-mail-schedules>", () => {
   const sched = { id: "sch00000001", template_key: "services", status: "active", start_date: "2026-11-23", reserve: 40, filter: { min_score: 50 },
     window: { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00", timezone: "Asia/Kolkata" },
-    today: { date: "2026-11-23", planned: 60, queued: 38, sent: 21, failed: 1, next_send: "2026-11-23T08:00:00Z" } };
+    today: { date: "2026-11-23", planned: 60, queued: 38, sent: 21, failed: 1, next_send: "2026-11-23T08:00:00Z" },
+    totals: { sent: 340, queued: 38, failed: 3, bounced: 2 }, left: 1260 };
 
   it("lists schedules with today's numbers; creates one; pause cancels queued mail", async () => {
     const list = [sched];
@@ -99,7 +100,10 @@ describe("<the-mail-schedules>", () => {
     const el = await mount("the-mail-schedules");
     let t = text(el);
     expect(t).toContain("services");
-    expect(t).toContain("min score: 50");
+    expect(t).toContain("score 50–100"); // the filter in words
+    expect(t).toContain("CAs left out");
+    expect(t).toContain("340 sent"); // since it started
+    expect(t).toContain("1,260 matching leads still to get it");
     expect(t).toContain("60 planned");
     expect(t).toContain("1 failed");
     q<HTMLElement>(el, '[data-action="toggleAdd"]').click();
@@ -129,6 +133,26 @@ describe("<the-mail-schedules>", () => {
     const el = await mount("the-mail-schedules");
     expect(text(el)).toContain("No templates in the_campaign yet");
     expect(q<HTMLButtonElement>(el, '[data-action="toggleAdd"]').disabled).toBe(true);
+  });
+  it("Show sends lists who the schedule mailed", async () => {
+    backend((u) => {
+      if (u.pathname.endsWith("/v1/templates")) return { templates: [{ tpl_key: "services", name: "Services", subject: "S" }] };
+      if (u.pathname.endsWith("/v1/schedules")) return { schedules: [{ ...sched, filter: { category: "IT, Software & Digital", pool: "fresh", fresh_days: 30 } }] };
+      if (u.pathname.endsWith("/v1/sends")) {
+        expect(u.searchParams.get("schedule")).toBe("sch00000001");
+        return { sends: [{ email: "a@co.in", status: "sent", created_at: "2026-11-23T08:00:00Z" }, { email: "b@co.in", status: "bounced", created_at: "2026-11-23T09:00:00Z", error: "550 no such user" }] };
+      }
+      return null;
+    });
+    const el = await mount("the-mail-schedules");
+    expect(text(el)).toContain("Category: IT, Software & Digital · new leads (last 30 days), newest first");
+    q<HTMLElement>(el, '[data-action="sends"]').click();
+    await tick();
+    await tick();
+    const t = text(el);
+    expect(t).toContain("a@co.in");
+    expect(t).toContain("550 no such user");
+    expect(t).toContain("Hide sends");
   });
 });
 
@@ -179,4 +203,5 @@ describe("<the-mail-log>", () => {
     expect(calls.find((c) => c.method === "DELETE")!.url).toBe("/api/isuper/email-template/campaign/v1/suppressions/manual%40co.in");
     expect(got).toEqual([{ email: "manual@co.in" }]);
   });
+
 });

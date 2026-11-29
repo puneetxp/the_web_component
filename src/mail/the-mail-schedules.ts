@@ -8,8 +8,13 @@ import { define, esc, localDate, options, TheElement } from '../core/the-element
  * day). Create one, see today's planned / queued / sent / failed and the next send, pause or
  * resume (pausing cancels today's queued mail; those leads are picked again later).
  *
+ * Each schedule shows its filter in words, what it sent so far, and how many matching leads are still
+ * to get it: a schedule keeps going, so leads that arrive later and match are mailed too. "Show sends"
+ * lists who it mailed.
+ *
  * Backend (the host forwards to the_campaign /v1 with its key):
  *   GET   {endpoint}/v1/schedules        GET {endpoint}/v1/templates
+ *   GET   {endpoint}/v1/sends?schedule=:id&limit=50
  *   POST  {endpoint}/v1/schedules        {template, filter, start_date, window, reserve}
  *   PATCH {endpoint}/v1/schedules/:id    {status}
  * Events: the-schedule-created {id, template}, the-schedule-changed {id, status, cancelled}.
@@ -24,6 +29,17 @@ interface Schedule {
   filter: Record<string, unknown>;
   window: { days: number[]; from: string; to: string; timezone: string };
   today: { date: string; planned: number; queued: number; sent: number; failed: number; next_send: string | null };
+  /** Since it started (newer the_campaign). */
+  totals?: { sent: number; queued: number; failed: number; bounced: number };
+  /** Matching leads still to get its template; null when the count failed (newer the_campaign). */
+  left?: number | null;
+}
+interface Send {
+  email: string;
+  status: string;
+  created_at: string;
+  updated_at?: string;
+  error?: string | null;
 }
 interface Template {
   tpl_key: string;
@@ -44,6 +60,9 @@ interface Facets {
 interface State {
   list: Schedule[] | null;
   templates: Template[];
+  /** Schedule whose sends are shown, and the sends loaded per schedule. */
+  open: string;
+  sends: Record<string, Send[]>;
   facets: Facets | null;
   error: string;
   notice: string;
@@ -75,6 +94,8 @@ export class TheMailSchedules extends TheElement<State> {
   protected state: State = {
     list: null,
     templates: [],
+    open: '',
+    sends: {},
     facets: null,
     error: '',
     notice: '',
@@ -111,7 +132,22 @@ export class TheMailSchedules extends TheElement<State> {
     pause: (el: HTMLElement) => this.status(el.dataset['id']!, 'paused'),
     resume: (el: HTMLElement) => this.status(el.dataset['id']!, 'active'),
     reload: () => this.load(),
+    sends: (el: HTMLElement) => this.toggleSends(el.dataset['id']!),
   };
+
+  private async toggleSends(id: string) {
+    if (this.state.open === id) return this.set({ open: '' });
+    this.set({ open: id, busy: 'sends:' + id, error: '' });
+    try {
+      const r = await this.api().get<{ sends: Send[] }>(
+        `${this.endpoint()}/v1/sends?schedule=${encodeURIComponent(id)}&limit=50`,
+      );
+      this.set({ sends: { ...this.state.sends, [id]: r.sends ?? [] }, busy: '' });
+    } catch (e) {
+      this.set({ busy: '' });
+      this.fail(e);
+    }
+  }
 
   private endpoint() {
     return (this.getAttribute('endpoint') ?? '/api/isuper/email-template/campaign').replace(/\/+$/, '');
@@ -200,6 +236,9 @@ export class TheMailSchedules extends TheElement<State> {
       .days button { padding: 4px 8px; min-width: 42px; }
       .days button.on { background: var(--_primary); color: var(--_on-primary); border-color: var(--_primary); }
       .stat { display: inline-block; margin-right: 10px; }
+      .sends { grid-column: 1 / -1; max-height: 260px; overflow: auto; }
+      .sends table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      .sends td, .sends th { text-align: left; padding: 3px 6px; border-top: 1px solid var(--_border); }
     `;
   }
 
@@ -272,20 +311,71 @@ export class TheMailSchedules extends TheElement<State> {
 </div>`;
   }
 
+  /** The filter in words: "Category: X · new leads (last 30 days) · score 40+ · CAs left out". */
+  private describe(f: Record<string, unknown>): string {
+    const v = (k: string) => f[k];
+    const parts: string[] = [];
+    const list = (x: unknown) => (Array.isArray(x) ? x : [x]).map((c) => (c === '-' ? 'not classified' : String(c))).join(' / ');
+    if (v('category')) parts.push(`Category: ${list(v('category'))}`);
+    if (Array.isArray(v('categories')) && (v('categories') as unknown[]).length) parts.push(`Categories: ${list(v('categories'))}`);
+    if (v('pool') === 'fresh') parts.push(`new leads (last ${v('fresh_days') ?? 30} days), newest first`);
+    if (v('pool') === 'backlog') parts.push(`older leads, best score first`);
+    if (v('source_type')) parts.push(String(v('source_type')));
+    if (v('state')) parts.push(`State: ${v('state')}`);
+    if (v('city')) parts.push(`City: ${v('city')}`);
+    if (v('registered_within_days')) parts.push(`registered in the last ${v('registered_within_days')} days`);
+    if (v('registered_from') || v('registered_to')) parts.push(`registered ${v('registered_from') ?? '…'} to ${v('registered_to') ?? '…'}`);
+    if (v('min_score') !== undefined || v('max_score') !== undefined) parts.push(`score ${v('min_score') ?? 0}–${v('max_score') ?? 100}`);
+    if (v('q')) parts.push(`text "${v('q')}"`);
+    if (v('professionals_only')) parts.push('CAs / tax professionals only');
+    else if (!v('include_professionals')) parts.push('CAs left out');
+    if (v('never_mailed')) parts.push('never mailed before');
+    if (v('own_gap_days')) parts.push(`no second mail within ${v('own_gap_days')} days`);
+    if (v('share')) parts.push(`${v('share')} share of the day`);
+    return parts.join(' · ') || 'all leads';
+  }
+
+  private sendsView(x: Schedule): string {
+    if (this.state.open !== x.id) return '';
+    if (this.state.busy === 'sends:' + x.id) return '<div class="sends muted">Loading sends…</div>';
+    const list = this.state.sends[x.id] ?? [];
+    if (!list.length) return '<div class="sends muted">Nothing sent yet.</div>';
+    const cls = (st: string) => (st === 'sent' ? 'good' : st === 'queued' ? 'muted' : 'bad');
+    return `<div class="sends"><table><tr><th>When</th><th>To</th><th>Status</th></tr>${
+      list.map((s) =>
+        `<tr><td>${esc(new Date(s.updated_at || s.created_at).toLocaleString())}</td><td>${esc(s.email)}</td><td class="${cls(s.status)}">${esc(s.status)}${
+          s.error ? ` <span class="muted">${esc(s.error)}</span>` : ''
+        }</td></tr>`
+      ).join('')
+    }</table>${list.length >= 50 ? '<div class="muted">Latest 50. The mail log has the rest.</div>' : ''}</div>`;
+  }
+
   private rowView(x: Schedule): string {
-    const f = Object.entries(x.filter ?? {}).map(([k, v]) => `${k.replace('_', ' ')}: ${v}`).join(', ') || 'all leads';
+    const f = this.describe(x.filter ?? {});
     const t = x.today;
     const busy = this.state.busy === x.id;
+    const tot = x.totals;
+    const totals = tot
+      ? `<div><span class="stat">so far: <b class="good">${tot.sent.toLocaleString()}</b> sent</span>${
+        tot.failed ? `<span class="stat warn">${tot.failed} failed</span>` : ''
+      }${tot.bounced ? `<span class="stat bad">${tot.bounced} bounced</span>` : ''}${
+        typeof x.left === 'number'
+          ? `<span class="stat"><b>${x.left.toLocaleString()}</b> matching leads still to get it</span><span class="muted">new matching leads join by themselves</span>`
+          : ''
+      }</div>`
+      : '';
     return `
 <div class="sch">
   <div><b>${esc(x.template_key)}</b> <span class="chip ${x.status === 'active' ? 'good' : 'warn'}">${x.status}</span>
     <div class="muted">${esc(f)} · ${x.window.days.map((d) => DAY[d]).join(' ')} ${esc(x.window.from)}–${esc(x.window.to)} · from ${esc(x.start_date)}</div>
     <div><span class="stat">today: <b>${t.planned}</b> planned</span><span class="stat">${t.queued} queued</span><span class="stat good">${t.sent} sent</span>${
       t.failed ? `<span class="stat warn">${t.failed} failed</span>` : ''
-    }${t.next_send ? `<span class="muted">next ${esc(new Date(t.next_send).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}</div></div>
-  <div>${x.status === 'active'
+    }${t.next_send ? `<span class="muted">next ${esc(new Date(t.next_send).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }))}</span>` : ''}</div>${totals}</div>
+  <div class="row">${x.status === 'active'
       ? `<button data-action="pause" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Pause</button>`
-      : `<button class="primary" data-action="resume" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Resume</button>`}</div>
+      : `<button class="primary" data-action="resume" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Resume</button>`}
+    <button class="link" data-action="sends" data-id="${esc(x.id)}">${this.state.open === x.id ? 'Hide sends' : 'Show sends'}</button></div>
+  ${this.sendsView(x)}
 </div>`;
   }
 }
