@@ -29,7 +29,9 @@ host component, and bind events as `(the-save-draft)="save($event)"`. In SolidJS
 
 Attributes every component understands: `api` (backend base URL, default same site),
 `session-key` (localStorage key sent as `X-Session-Id`, default `session_id`), `theme`
-(`light` / `dark`, default follows the system).
+(`light` / `dark`, default follows the system), and `no-dark` / `dark="false"` (disables OS dark
+mode for light-only apps; you can also set `data-the-theme="light"` or `data-the-no-dark` on a
+parent container to apply it to all child components).
 
 ## Mail components and the_campaign
 
@@ -42,6 +44,7 @@ the_campaign site key and forwards an allow-list of paths:
 | the-mail-health | `{endpoint}/v1/health` | `/v1/health` |
 | the-mail-schedules | `{endpoint}/v1/schedules`, `/v1/templates` | same |
 | the-mail-log | `{endpoint}/v1/sends`, `/v1/events`, `/v1/suppressions` | same |
+| the-mail-templates | `{endpoint}/v1/templates…`, `ai-endpoint`, `test-endpoint` | `/v1/templates`, `/v1/templates/:key` |
 | the-template-studio | `/api/isuper/email-template/ai-*`, `/api/isuper/email/ai-template` | (app's own AI) |
 
 `endpoint` defaults to intaxing's `/api/isuper/email-template/campaign`. Reference PHP for intaxing:
@@ -57,9 +60,26 @@ the-template-studio {
   --the-surface: #fff;      --the-surface-2: #f8fafc;
   --the-text: #0f172a;      --the-muted: #64748b;   --the-border: #e2e8f0;
   --the-radius: 12px;       --the-font: Inter, sans-serif;
+  --the-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --the-input-bg: #fff;     --the-label-color: #64748b; --the-gap: 10px;
   /* dark: --the-surface-dark, --the-surface-2-dark, --the-text-dark, --the-muted-dark, --the-border-dark */
 }
 ```
+
+Components also expose semantic `part="..."` attributes (`card`, `header`, `field`, `label`, `input`, `select`, `textarea`, `button`, `button-primary`, `chips-box`, `chip`, `chip-remove`, `notice`, `hint`) so a host stylesheet can fine-tune layout with `::part(...)` without breaking internal structure.
+
+## Catalog components (`src/catalog/`)
+
+| Component | Key Attributes | Events |
+|---|---|---|
+| `<the-chips-input>` | `label`, `name`, `value` (JSON array or comma-separated), `placeholder`, `hint` | `the-chips-change` `{ name, items }` |
+| `<the-category-form>` | `endpoint` (`/api/islogin/category`), `heading`, `category-id`, `show-specs` (`"false"` to hide) | `the-category-saved` `{ category, payload }`, `the-cancel` |
+| `<the-product-form>` | `endpoint`, `categories-endpoint`, `brands-endpoint`, `units-endpoint`, `ai-endpoint`, `stock-endpoint`, `accounts-endpoint`, `heading` (with inline `+ Add` for Category, Brand, Unit) | `the-product-saved` `{ product, payload }`, `the-cancel` |
+| `<the-brand-form>` | `endpoint` (`/api/islogin/brand`), `heading` | `the-brand-saved` `{ brand, payload }`, `the-cancel` |
+| `<the-unit-form>` | `endpoint` (`/api/islogin/unit`), `heading` | `the-unit-saved` `{ unit, payload }`, `the-cancel` |
+| `<the-account-form>` | `endpoint`, `types-endpoint`, `company-types-endpoint`, `gstns-endpoint`, `attributes-endpoint`, `preset` (`supplier`/`customer`/`bank`/`cash`/`expense`/`income`/`asset`/`stock`), `initial-name`, `heading` (with inline `+ Add` for Group, GSTN, Attribute) | `the-account-saved` `{ account, payload }`, `the-cancel` |
+
+See `demo/catalog.html` for a live multi-theme CSS switcher across all catalog components.
 
 ## Writing a new component
 

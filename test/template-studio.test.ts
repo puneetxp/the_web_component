@@ -69,7 +69,8 @@ describe("<the-template-studio>", () => {
     const got: any[] = [];
     el.addEventListener("the-use-template", (e) => got.push((e as CustomEvent).detail));
     (el.shadowRoot!.querySelector('[data-action="use"][data-id="2"]') as HTMLElement).click();
-    expect(got).toEqual([{ id: 2 }]);
+    // The event also carries the template key and name, so a host can open it without a lookup.
+    expect(got).toEqual([{ id: 2, key: "gst-returns", name: "gst-returns" }]);
   });
 
   it("drafts a new mail with AI, previews it safely, and hands it to the host", async () => {
@@ -112,6 +113,6 @@ describe("<the-template-studio>", () => {
     const el = await mount('theme="dark" style="--the-primary:#047857"');
     const css = el.shadowRoot!.querySelector("style")!.textContent!;
     expect(css).toContain("var(--the-primary, #4f46e5)");
-    expect(css).toContain(':host([theme="dark"])');
+    expect(css).toContain(':host([theme="dark"]');
   });
 });

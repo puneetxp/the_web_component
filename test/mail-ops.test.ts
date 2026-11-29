@@ -89,6 +89,10 @@ describe("<the-mail-schedules>", () => {
         list.push(s);
         return { schedule: s };
       }
+      if (u.pathname.endsWith("/v1/leads/facets")) {
+        // The State box is a dropdown filled from the lead counts.
+        return { total: 10, never_mailed: 10, categories: [], states: [{ value: "Delhi", count: 4 }], source_types: [] };
+      }
       if (m === "PATCH") return { schedule: { ...sched, status: b.status }, cancelled: 38 };
       return null;
     });
