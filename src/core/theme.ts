@@ -36,6 +36,8 @@ export const THEME_CSS = `
   --_label-color: var(--the-label-color, var(--_muted));
   --_gap: var(--the-gap, 10px);
   display: block;
+  /* Layout follows the component's own width (@container), so it fits a phone or a side panel. */
+  container-type: inline-size;
   min-width: 0;
   max-width: 100%;
   font: 14px/1.45 var(--the-font, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif);
