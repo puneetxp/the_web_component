@@ -11,6 +11,12 @@ Each app only changes colours and fonts (CSS variables); behaviour stays the sam
 | `<the-mail-health>` | Admin banner: all sending, or which accounts are paused / cooling down and when they come back; today against the cap; 7-day bounce and complaint rates against the safe lines; alerts. `compact` = one line; `refresh="60"` | `{endpoint}/v1/health` |
 | `<the-mail-schedules>` | Outreach schedules: create (template, segment, days, hours, start, app-mail reserve), today's planned / queued / sent / failed, next send, pause (cancels queued) / resume | `{endpoint}/v1/schedules`, `/v1/templates` |
 | `<the-mail-log>` | Sends, events, block list; search one address: did it go, did it bounce, is it blocked and why; unblock only what was blocked by hand | `{endpoint}/v1/sends`, `/v1/events`, `/v1/suppressions` |
+| `<the-chips-input>` | Tag/chip list input replacing legacy `<editable-list>` with Shadow DOM + `--the-*` tokens | none |
+| `<the-category-form>` | Create or edit categories with parent hierarchy, slug, and asset/consumable/spec chip templates | `{endpoint}` (`/api/islogin/category`) |
+| `<the-product-form>` | Create products with category/brand/unit selectors, optional AI autofill, and optional opening stock | `{endpoint}`, `{categories,brands,units}-endpoint` |
+| `<the-brand-form>` | Create catalog brands | `{endpoint}` (`/api/islogin/brand`) |
+| `<the-unit-form>` | Create measurement units | `{endpoint}` (`/api/islogin/unit`) |
+| `<the-account-form>` | Create ledger accounts & suppliers (`Supplier / Vendor`, `Customer`, `Bank`, `Cash`, `Expense`, `Income`, `Asset`, `Stock`) with inline prerequisite creation for Company Groups, GSTNs, and Account Attributes | `{endpoint}`, `account_type`, `account_type_company`, `gstn`, `account_attribute` |
 | `<editable-list>`, `<wysiwyg-bs>` | the first prototypes (root of this repo) | none |
 
 ```bash

@@ -24,6 +24,8 @@ interface Preset {
   key: string;
   label: string;
   group: 'free' | 'mailbox' | 'paid' | 'other';
+  /** Inbox tier from the_campaign: 1 best … 4 unproven (sets the default priority). */
+  tier?: 1 | 2 | 3 | 4;
   kind: string;
   host: string | null;
   port: number | null;
@@ -102,6 +104,9 @@ interface State {
   perDay: string;
   testTo: string;
 }
+
+/** Short tier names (the_campaign TIERS has the long ones). */
+const TIER: Record<number, string> = { 1: 'Tier 1 · best inbox', 2: 'Tier 2 · good inbox', 3: 'Tier 3 · weaker', 4: 'Tier 4 · unproven' };
 
 const GROUPS: [Preset['group'], string][] = [
   ['free', 'Free sending services'],
@@ -314,7 +319,7 @@ export class TheMailAccounts extends TheElement<State> {
       if (!items.length) return '';
       return `<optgroup label="${esc(label)}">${
         items.map((x) =>
-          `<option value="${esc(x.key)}"${x.key === s.preset ? ' selected' : ''}>${esc(x.label)}${x.per_day ? ` · ${x.per_day}/day` : ''}</option>`
+          `<option value="${esc(x.key)}"${x.key === s.preset ? ' selected' : ''}>${esc(x.label)}${x.tier ? ` · tier ${x.tier}` : ''}${x.per_day ? ` · ${x.per_day}/day` : ''}</option>`
         ).join('')
       }</optgroup>`;
     }).join('');
@@ -327,6 +332,7 @@ export class TheMailAccounts extends TheElement<State> {
     <label>${brevo ? 'Account email (optional)' : 'Login'}<input data-model="username" value="${esc(s.username)}" autocomplete="off"></label>
     <label>${brevo ? 'API key (xkeysib-…)' : 'Password'}<input type="password" data-model="secret" autocomplete="new-password" value=""></label>
   </div>
+  ${p?.tier ? `<div class="muted"><b>${esc(TIER[p.tier])}</b>: better tiers get new leads first; an account whose own bounces or complaints go up moves down by itself.</div>` : ''}
   ${p ? `<div class="muted">${esc(p.login_help)}</div>` : ''}
   <div class="grid">
     <label>Sender type<select data-model="role">${
@@ -362,7 +368,10 @@ export class TheMailAccounts extends TheElement<State> {
         ? `<div class="muted">resumes ${esc(when(a.resume_at))}</div>`
         : '';
       return `<tr>
-        <td>${esc(this.label(a))}<div class="muted">bounces: ${bounces}</div></td>
+        <td>${esc(this.label(a))}<div class="muted">${(() => {
+          const t = this.presetOf(a.preset ?? '')?.tier;
+          return t ? `${esc(TIER[t])} · ` : '';
+        })()}bounces: ${bounces}</div></td>
         <td>${esc(a.from_email || a.username || '')}<div class="muted">${esc(a.username ?? '')}${a.secret_hint ? ' · ' + esc(a.secret_hint) : ''}</div></td>
         <td>${esc(USE[a.purpose] ?? a.purpose)}</td>
         <td class="n">${a.per_day ?? '—'}${a.per_hour ? `<div class="muted">${a.per_hour}/h</div>` : ''}</td>
