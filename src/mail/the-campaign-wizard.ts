@@ -86,7 +86,7 @@ interface State {
   from: string;
   to: string;
   startNow: boolean;
-  split: boolean;
+  leadOrder: 'fresh_split' | 'oldest' | 'score';
   freshDays: string;
   previewCategory: string;
   previewHtml: string;
@@ -136,7 +136,7 @@ export class TheCampaignWizard extends TheElement<State> {
     // Paused by default: a first run should not start mailing by accident. start-now="" on the
     // element ticks it from the start (a host that wants the old behaviour).
     startNow: false,
-    split: true,
+    leadOrder: 'fresh_split',
     freshDays: '30',
     previewCategory: '',
     previewHtml: '',
@@ -150,6 +150,7 @@ export class TheCampaignWizard extends TheElement<State> {
     back: () => this.go(this.state.step - 1),
     recheck: () => this.loadProviders(),
     mode: (el: HTMLElement) => this.set({ mode: el.dataset['mode'] as State['mode'] }),
+    order: (el: HTMLElement) => this.set({ leadOrder: el.dataset['order'] as State['leadOrder'] }),
     pick: (el: HTMLElement) => {
       const c = el.dataset['cat']!;
       const picked = this.state.picked.includes(c) ? this.state.picked.filter((x) => x !== c) : [...this.state.picked, c];
@@ -178,6 +179,8 @@ export class TheCampaignWizard extends TheElement<State> {
 
   protected override async init() {
     if (this.hasAttribute('start-now')) this.state.startNow = true;
+    const defOrder = this.getAttribute('default-order');
+    if (defOrder === 'oldest' || defOrder === 'score') this.state.leadOrder = defOrder;
     this.root.addEventListener('the-account-added', () => void this.loadProviders());
     const api = this.api();
     const [t] = await Promise.all([
@@ -207,7 +210,8 @@ export class TheCampaignWizard extends TheElement<State> {
     const s = this.state;
     const f: Record<string, unknown> = {};
     if (category) f['category'] = category;
-    if (pool) {
+    if (s.leadOrder === 'oldest') f['order'] = 'oldest';
+    if (s.leadOrder === 'fresh_split' && pool) {
       f['pool'] = pool;
       f['fresh_days'] = Number(s.freshDays) || 30;
       f['share'] = pool === 'fresh' ? FRESH_SHARE : BACKLOG_SHARE;
@@ -252,7 +256,7 @@ export class TheCampaignWizard extends TheElement<State> {
     const url = (pool?: 'fresh') => `${this.endpoint()}/v1/leads/facets?${this.facetQuery(true, pool)}`;
     const [protectedFacets, freshFacets] = await Promise.all([
       this.api().get<Facets>(url()),
-      this.state.split ? this.api().get<Facets>(url('fresh')) : Promise.resolve(null),
+      this.state.leadOrder === 'fresh_split' ? this.api().get<Facets>(url('fresh')) : Promise.resolve(null),
     ]);
     this.set({ protectedFacets, freshFacets, busy: '' });
   }
@@ -324,7 +328,7 @@ export class TheCampaignWizard extends TheElement<State> {
     const started: Started[] = [];
     this.set({ busy: 'start', error: '' });
     try {
-      const pools: ('fresh' | 'backlog' | undefined)[] = s.split ? ['fresh', 'backlog'] : [undefined];
+      const pools: ('fresh' | 'backlog' | undefined)[] = s.leadOrder === 'fresh_split' ? ['fresh', 'backlog'] : [undefined];
       for (const category of s.picked) {
         const template = this.templateFor(category);
         if (!this.templateExists(template)) continue;
@@ -489,9 +493,13 @@ ${missing.length ? `<div class="muted">No template yet for: ${missing.map((r) =>
 <label class="row" style="align-items:center;gap:6px"><input type="checkbox" data-model="neverMailed" ${s.neverMailed ? 'checked' : ''} style="width:auto"> Only people we have never mailed</label>
 <label class="row" style="align-items:center;gap:6px"><input type="checkbox" data-model="includeProfessionals" ${s.includeProfessionals ? 'checked' : ''} style="width:auto"> Also mail CAs and tax consultants</label>
 <div class="muted">Always skipped: unsubscribed and bounced addresses, and anyone who already got the same mail.</div>
-<b>New leads first</b>
-<label class="row" style="align-items:center;gap:6px"><input type="checkbox" data-model="split" ${s.split ? 'checked' : ''} style="width:auto"> Give 70% of each day to fresh leads (newest first) and 30% to older ones (best score first)</label>
-<label>A lead counts as fresh for … days (registered or added)<input type="number" min="1" max="365" data-model="freshDays" value="${esc(s.freshDays)}"></label>
+<b>Which leads to mail first</b>
+<div class="choice src">
+  <button data-action="order" data-order="oldest" class="${s.leadOrder === 'oldest' ? 'on' : ''}"><b>Oldest first</b><br><span class="muted">Earliest registrations first (best when new businesses already have a consultant).</span></button>
+  <button data-action="order" data-order="fresh_split" class="${s.leadOrder === 'fresh_split' ? 'on' : ''}"><b>Fresh leads first</b><br><span class="muted">70% new leads (newest first), 30% older (best score first).</span></button>
+  <button data-action="order" data-order="score" class="${s.leadOrder === 'score' ? 'on' : ''}"><b>Best score first</b><br><span class="muted">Highest-scoring matching leads first.</span></button>
+</div>
+${s.leadOrder === 'fresh_split' ? `<label>A lead counts as fresh for … days (registered or added)<input type="number" min="1" max="365" data-model="freshDays" value="${esc(s.freshDays)}"></label>` : ''}
 <b>When to send</b>
 <div class="row days">${[1, 2, 3, 4, 5, 6, 7].map((d) =>
       `<button data-action="day" data-day="${d}" class="${s.days.includes(d) ? 'on' : ''}">${DAY[d]}</button>`
@@ -508,7 +516,7 @@ ${missing.length ? `<div class="muted">No template yet for: ${missing.map((r) =>
     const before = new Map((s.facets?.categories ?? []).map((r) => [r.value, r.count]));
     const after = new Map((s.protectedFacets?.categories ?? []).map((r) => [r.value, r.count]));
     const fresh = new Map((s.freshFacets?.categories ?? []).map((r) => [r.value, r.count]));
-    const split = s.split && !!s.freshFacets;
+    const split = s.leadOrder === 'fresh_split' && !!s.freshFacets;
     let tf = 0;
     let tb = 0, ta = 0;
     const rows = s.picked.map((c) => {
@@ -528,7 +536,7 @@ ${missing.length ? `<div class="muted">No template yet for: ${missing.map((r) =>
       perDay ? ` · about ${perDay} a day can go out now (warm-up grows it)` : ''
     }</span></div>
 <table><tr><th>Category</th><th>Mail</th><th class="n">Match</th><th class="n">Will get</th>${split ? '<th class="n">Fresh</th>' : ''}<th></th></tr>${rows}</table>
-${split ? `<div class="muted">${tf.toLocaleString()} fresh (70% of each day, newest first) · ${(ta - tf).toLocaleString()} older (30%, best score first). New leads that arrive later are picked up every day.</div>` : ''}
+${split ? `<div class="muted">${tf.toLocaleString()} fresh (70% of each day, newest first) · ${(ta - tf).toLocaleString()} older (30%, best score first). New leads that arrive later are picked up every day.</div>` : s.leadOrder === 'oldest' ? '<div class="muted">Sending oldest leads first (earliest registrations). New matching leads are picked up as you work through the list.</div>' : ''}
 ${s.previewHtml
       ? `<div><b>Subject:</b> ${esc(s.previewSubject)} <span class="muted">(sample lead)</span></div>
          <iframe sandbox="" srcdoc="${esc(s.previewHtml)}"></iframe>`
@@ -548,7 +556,7 @@ ${s.previewHtml
   <h3>${list.length ? (s.startNow ? 'Campaign started' : 'Campaign created (paused)') : 'Nothing was started'}</h3>
   ${this.errorView()}
   ${list.length ? `<div class="muted">${list.length} schedule${list.length > 1 ? 's' : ''}: ${[...new Set(list.map((x) => x.category))].map(esc).join(', ')}${
-      list.some((x) => x.pool) ? ' (fresh 70% + older 30% each)' : ''
+      list.some((x) => x.pool) ? ' (fresh 70% + older 30% each)' : s.leadOrder === 'oldest' ? ' (oldest first)' : ''
     }. ${
       s.startNow ? 'The first mails are planned within a minute, inside today\'s sending window (or the next sending day). Follow them in Outreach schedules and the send log.' : 'Resume them in Outreach schedules when you are ready.'
     }</div>` : ''}

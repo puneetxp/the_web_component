@@ -81,6 +81,7 @@ interface State {
   registeredTo: string;
   neverMailed: boolean;
   cooldownDays: string;
+  order: '' | 'oldest' | 'newest';
   startDate: string;
   days: number[];
   from: string;
@@ -114,6 +115,7 @@ export class TheMailSchedules extends TheElement<State> {
     registeredTo: '',
     neverMailed: true,
     cooldownDays: '365',
+    order: '',
     startDate: localDate(),
     days: [1, 2, 3, 4, 5, 6],
     from: '09:00',
@@ -206,6 +208,7 @@ export class TheMailSchedules extends TheElement<State> {
     if (s.registeredTo) filter['registered_to'] = s.registeredTo;
     if (s.neverMailed) filter['never_mailed'] = true;
     if (s.cooldownDays.trim() !== '') filter['cooldown_days'] = Number(s.cooldownDays);
+    if (s.order) filter['order'] = s.order;
     this.set({ busy: 'create', error: '', notice: '' });
     const r = await this.api().post<{ schedule: Schedule }>(`${this.endpoint()}/v1/schedules`, {
       template: s.template,
@@ -272,6 +275,11 @@ export class TheMailSchedules extends TheElement<State> {
       include: 'Include professionals',
       only: 'Professionals only',
     };
+    const orderOpts = {
+      '': 'Best score first',
+      oldest: 'Oldest registrations first',
+      newest: 'Newest leads first',
+    };
     const facetOpts = (rows: FacetRow[] | undefined, allLabel: string, current: string) => {
       const items = rows ?? [];
       const hasCur = !current || items.some((r) => r.value === current);
@@ -299,6 +307,7 @@ export class TheMailSchedules extends TheElement<State> {
     <label>Min. lead score<input type="number" min="0" max="100" data-model="minScore" value="${esc(s.minScore)}"></label>
     <label>Max. lead score<input type="number" min="0" max="100" data-model="maxScore" value="${esc(s.maxScore)}"></label>
     <label>Cross-business cooldown (days)<input type="number" min="0" max="3650" data-model="cooldownDays" value="${esc(s.cooldownDays)}"></label>
+    <label>Lead order<select data-model="order">${options(orderOpts, s.order)}</select></label>
     <label class="row" style="align-items:center;gap:6px;padding-top:18px"><input type="checkbox" data-model="neverMailed" ${s.neverMailed ? 'checked' : ''} style="width:auto"> Never mailed only</label>
   </div>
   <div class="row days">${[1, 2, 3, 4, 5, 6, 7].map((d) =>
@@ -325,6 +334,8 @@ export class TheMailSchedules extends TheElement<State> {
     if (Array.isArray(v('categories')) && (v('categories') as unknown[]).length) parts.push(`Categories: ${list(v('categories'))}`);
     if (v('pool') === 'fresh') parts.push(`new leads (last ${v('fresh_days') ?? 30} days), newest first`);
     if (v('pool') === 'backlog') parts.push(`older leads, best score first`);
+    if (v('order') === 'oldest') parts.push('oldest leads first');
+    if (v('order') === 'newest') parts.push('newest leads first');
     if (v('source_type')) parts.push(String(v('source_type')));
     if (v('state')) parts.push(`State: ${v('state')}`);
     if (v('city')) parts.push(`City: ${v('city')}`);

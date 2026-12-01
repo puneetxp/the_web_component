@@ -127,9 +127,7 @@ describe("<the-campaign-wizard>", () => {
     await click(el, '[data-action="pickNone"]');
     await click(el, '[data-cat="General / Unclassified"]');
     await click(el, '[data-action="next"]');
-    const split = $(el, 'input[data-model="split"]') as HTMLInputElement;
-    split.checked = false;
-    split.dispatchEvent(new Event("change", { bubbles: true }));
+    await click(el, '[data-order="score"]');
     await click(el, '[data-action="next"]');
     // Left as it is: paused by default.
     expect(el.shadowRoot!.textContent).toContain("Create campaign, paused");
@@ -146,5 +144,24 @@ describe("<the-campaign-wizard>", () => {
     for (let i = 0; i < 4; i++) await click(el, '[data-action="next"]');
     expect(($(el, 'input[data-model="startNow"]') as HTMLInputElement).checked).toBe(true);
     expect(el.shadowRoot!.textContent).toContain("Start campaign (");
+  });
+
+  it("default-order=oldest sends oldest first with 1 schedule per category", async () => {
+    backend();
+    const el = await mount({ "default-order": "oldest", "start-now": "" });
+    await click(el, '[data-action="next"]'); // → what
+    await click(el, '[data-action="next"]'); // → who
+    await click(el, '[data-action="next"]'); // → protection
+    expect($(el, '[data-order="oldest"]')?.classList.contains("on")).toBe(true);
+    await click(el, '[data-action="next"]'); // → check
+    expect(calls.some((c) => c.url.includes("pool=fresh"))).toBe(false);
+    expect(el.shadowRoot!.textContent).toContain("Sending oldest leads first");
+    await click(el, '[data-action="start"]');
+    const posts = calls.filter((c) => c.method === "POST" && c.url.endsWith("/v1/schedules"));
+    expect(posts.map((c) => [c.body.template, c.body.filter.order, c.body.filter.pool])).toEqual([
+      ["cat-education", "oldest", undefined],
+      ["cat-trading", "oldest", undefined],
+    ]);
+    expect(el.shadowRoot!.textContent).toContain("(oldest first)");
   });
 });
