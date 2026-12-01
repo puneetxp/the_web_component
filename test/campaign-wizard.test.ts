@@ -164,4 +164,28 @@ describe("<the-campaign-wizard>", () => {
     ]);
     expect(el.shadowRoot!.textContent).toContain("(oldest first)");
   });
+
+  it("allows custom per-category template mapping, older:90 filter, and newest order", async () => {
+    backend();
+    const el = await mount({ "start-now": "" });
+    await click(el, '[data-action="next"]'); // → what
+    await click(el, '[data-action="next"]'); // → who
+    const sel = $(el, 'select[data-cat-tpl="Education & Training"]') as HTMLSelectElement;
+    sel.value = "std-billing-intro";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle();
+    const reg = $(el, 'select[data-model="registered"]') as HTMLSelectElement;
+    reg.value = "older:90";
+    reg.dispatchEvent(new Event("change", { bubbles: true }));
+    await click(el, '[data-action="next"]'); // → protection
+    await click(el, '[data-order="newest"]');
+    await click(el, '[data-action="next"]'); // → check
+    expect(el.shadowRoot!.textContent).toContain("Sending newest leads first");
+    await click(el, '[data-action="start"]');
+    const posts = calls.filter((c) => c.method === "POST" && c.url.endsWith("/v1/schedules"));
+    expect(posts.map((c) => [c.body.template, c.body.filter.order, c.body.filter.registered_older_than_days])).toEqual([
+      ["std-billing-intro", "newest", 90],
+      ["cat-trading", "newest", 90],
+    ]);
+  });
 });

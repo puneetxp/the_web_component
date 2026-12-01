@@ -79,6 +79,7 @@ interface State {
   professionals: 'exclude' | 'include' | 'only';
   registeredFrom: string;
   registeredTo: string;
+  registeredOlderThanDays: string;
   neverMailed: boolean;
   cooldownDays: string;
   order: '' | 'oldest' | 'newest';
@@ -87,6 +88,14 @@ interface State {
   from: string;
   to: string;
   reserve: string;
+  editingId: string;
+  editOrder: '' | 'oldest' | 'newest';
+  editOlderDays: string;
+  editWithinDays: string;
+  editMinScore: string;
+  editDays: number[];
+  editFrom: string;
+  editTo: string;
 }
 
 const DAY = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -113,6 +122,7 @@ export class TheMailSchedules extends TheElement<State> {
     professionals: 'exclude',
     registeredFrom: '',
     registeredTo: '',
+    registeredOlderThanDays: '',
     neverMailed: true,
     cooldownDays: '365',
     order: '',
@@ -121,6 +131,14 @@ export class TheMailSchedules extends TheElement<State> {
     from: '09:00',
     to: '19:00',
     reserve: '40',
+    editingId: '',
+    editOrder: '',
+    editOlderDays: '',
+    editWithinDays: '',
+    editMinScore: '',
+    editDays: [1, 2, 3, 4, 5, 6],
+    editFrom: '09:00',
+    editTo: '19:00',
   };
 
   protected override actions = {
@@ -135,7 +153,63 @@ export class TheMailSchedules extends TheElement<State> {
     resume: (el: HTMLElement) => this.status(el.dataset['id']!, 'active'),
     reload: () => this.load(),
     sends: (el: HTMLElement) => this.toggleSends(el.dataset['id']!),
+    edit: (el: HTMLElement) => this.openEdit(el.dataset['id']!),
+    cancelEdit: () => this.set({ editingId: '' }),
+    editDay: (el: HTMLElement) => {
+      const d = Number(el.dataset['day']);
+      const editDays = this.state.editDays.includes(d)
+        ? this.state.editDays.filter((x) => x !== d)
+        : [...this.state.editDays, d].sort();
+      this.set({ editDays });
+    },
+    saveEdit: () => this.saveEdit(),
   };
+
+  private openEdit(id: string) {
+    if (this.state.editingId === id) return this.set({ editingId: '' });
+    const x = this.state.list?.find((s) => s.id === id);
+    if (!x) return;
+    const f = x.filter ?? {};
+    this.set({
+      editingId: id,
+      error: '',
+      notice: '',
+      editOrder: (f['order'] === 'oldest' || f['order'] === 'newest' ? f['order'] : '') as '' | 'oldest' | 'newest',
+      editOlderDays: f['registered_older_than_days'] != null ? String(f['registered_older_than_days']) : '',
+      editWithinDays: f['registered_within_days'] != null ? String(f['registered_within_days']) : '',
+      editMinScore: f['min_score'] != null ? String(f['min_score']) : '',
+      editDays: [...(x.window?.days ?? [1, 2, 3, 4, 5, 6])],
+      editFrom: x.window?.from ?? '09:00',
+      editTo: x.window?.to ?? '19:00',
+    });
+  }
+
+  private async saveEdit() {
+    const s = this.state;
+    const x = s.list?.find((item) => item.id === s.editingId);
+    if (!x) return;
+    const nextFilter: Record<string, unknown> = { ...(x.filter ?? {}) };
+    if (s.editOrder) nextFilter['order'] = s.editOrder;
+    else delete nextFilter['order'];
+    if (s.editOlderDays.trim()) nextFilter['registered_older_than_days'] = Number(s.editOlderDays);
+    else delete nextFilter['registered_older_than_days'];
+    if (s.editWithinDays.trim()) nextFilter['registered_within_days'] = Number(s.editWithinDays);
+    else delete nextFilter['registered_within_days'];
+    if (s.editMinScore.trim()) nextFilter['min_score'] = Number(s.editMinScore);
+    else delete nextFilter['min_score'];
+    this.set({ busy: 'edit:' + x.id, error: '', notice: '' });
+    try {
+      await this.api().patch(`${this.endpoint()}/v1/schedules/${encodeURIComponent(x.id)}`, {
+        filter: nextFilter,
+        window: { days: s.editDays, from: s.editFrom, to: s.editTo },
+      });
+      this.set({ busy: '', editingId: '', notice: 'Schedule updated.' });
+      await this.load();
+    } catch (e) {
+      this.set({ busy: '' });
+      this.fail(e);
+    }
+  }
 
   private async toggleSends(id: string) {
     if (this.state.open === id) return this.set({ open: '' });
@@ -206,6 +280,7 @@ export class TheMailSchedules extends TheElement<State> {
     if (s.professionals === 'only') filter['professionals_only'] = true;
     if (s.registeredFrom) filter['registered_from'] = s.registeredFrom;
     if (s.registeredTo) filter['registered_to'] = s.registeredTo;
+    if (s.registeredOlderThanDays.trim()) filter['registered_older_than_days'] = Number(s.registeredOlderThanDays);
     if (s.neverMailed) filter['never_mailed'] = true;
     if (s.cooldownDays.trim() !== '') filter['cooldown_days'] = Number(s.cooldownDays);
     if (s.order) filter['order'] = s.order;
@@ -300,6 +375,7 @@ export class TheMailSchedules extends TheElement<State> {
     <label>Source<select data-model="sourceType">${facetOpts(s.facets?.source_types, 'All sources', s.sourceType)}</select></label>
     <label>Registered from<input type="date" data-model="registeredFrom" value="${esc(s.registeredFrom)}"></label>
     <label>Registered to<input type="date" data-model="registeredTo" value="${esc(s.registeredTo)}"></label>
+    <label>Skip registered in last … days (optional)<input type="number" min="1" max="3650" data-model="registeredOlderThanDays" value="${esc(s.registeredOlderThanDays)}" placeholder="e.g. 90"></label>
     <label>Category<select data-model="category">${facetOpts(s.facets?.categories, 'All categories', s.category)}</select></label>
     <label>State<select data-model="region">${facetOpts(s.facets?.states, 'All states', s.region)}</select></label>
     <label>City (optional)<input data-model="city" value="${esc(s.city)}"></label>
@@ -340,6 +416,7 @@ export class TheMailSchedules extends TheElement<State> {
     if (v('state')) parts.push(`State: ${v('state')}`);
     if (v('city')) parts.push(`City: ${v('city')}`);
     if (v('registered_within_days')) parts.push(`registered in the last ${v('registered_within_days')} days`);
+    if (v('registered_older_than_days')) parts.push(`registered more than ${v('registered_older_than_days')} days ago`);
     if (v('registered_from') || v('registered_to')) parts.push(`registered ${v('registered_from') ?? '…'} to ${v('registered_to') ?? '…'}`);
     if (v('min_score') !== undefined || v('max_score') !== undefined) parts.push(`score ${v('min_score') ?? 0}–${v('max_score') ?? 100}`);
     if (v('q')) parts.push(`text "${v('q')}"`);
@@ -366,6 +443,33 @@ export class TheMailSchedules extends TheElement<State> {
     }</table>${list.length >= 50 ? '<div class="muted">Latest 50. The mail log has the rest.</div>' : ''}</div>`;
   }
 
+  private editView(x: Schedule): string {
+    const s = this.state;
+    if (s.editingId !== x.id) return '';
+    const orderOpts = { '': 'Best score first', oldest: 'Oldest registrations first', newest: 'Newest leads first' };
+    const busy = s.busy === 'edit:' + x.id;
+    return `
+<div class="sends soft stack" style="margin-top:8px">
+  <div class="grid">
+    <label>Lead order<select data-model="editOrder">${options(orderOpts, s.editOrder)}</select></label>
+    <label>Skip registered in last … days<input type="number" min="1" max="3650" data-model="editOlderDays" value="${esc(s.editOlderDays)}" placeholder="e.g. 90"></label>
+    <label>Only registered in last … days<input type="number" min="1" max="3650" data-model="editWithinDays" value="${esc(s.editWithinDays)}" placeholder="any"></label>
+    <label>Min. lead score<input type="number" min="0" max="100" data-model="editMinScore" value="${esc(s.editMinScore)}"></label>
+  </div>
+  <div class="row days">${[1, 2, 3, 4, 5, 6, 7].map((d) =>
+      `<button data-action="editDay" data-day="${d}" class="${s.editDays.includes(d) ? 'on' : ''}">${DAY[d]}</button>`
+    ).join('')}</div>
+  <div class="grid">
+    <label>From<input type="time" data-model="editFrom" value="${esc(s.editFrom)}"></label>
+    <label>To<input type="time" data-model="editTo" value="${esc(s.editTo)}"></label>
+  </div>
+  <div class="row">
+    <button class="primary" data-action="saveEdit" ${busy || !s.editDays.length ? 'disabled' : ''}>${busy ? 'Saving…' : 'Save changes'}</button>
+    <button data-action="cancelEdit" ${busy ? 'disabled' : ''}>Cancel</button>
+  </div>
+</div>`;
+  }
+
   private rowView(x: Schedule): string {
     const f = this.describe(x.filter ?? {});
     const t = x.today;
@@ -390,7 +494,9 @@ export class TheMailSchedules extends TheElement<State> {
   <div class="row">${x.status === 'active'
       ? `<button data-action="pause" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Pause</button>`
       : `<button class="primary" data-action="resume" data-id="${esc(x.id)}" ${busy ? 'disabled' : ''}>Resume</button>`}
+    <button class="link" data-action="edit" data-id="${esc(x.id)}">${this.state.editingId === x.id ? 'Close' : 'Edit'}</button>
     <button class="link" data-action="sends" data-id="${esc(x.id)}">${this.state.open === x.id ? 'Hide sends' : 'Show sends'}</button></div>
+  ${this.editView(x)}
   ${this.sendsView(x)}
 </div>`;
   }

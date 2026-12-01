@@ -154,6 +154,25 @@ describe("<the-mail-schedules>", () => {
     expect(t).toContain("550 no such user");
     expect(t).toContain("Hide sends");
   });
+
+  it("edits an existing schedule's lead order and registered_older_than_days", async () => {
+    const list = [sched];
+    backend((u, m, b) => {
+      if (u.pathname.endsWith("/v1/templates")) return { templates: [{ tpl_key: "services", name: "Services", subject: "S" }] };
+      if (u.pathname.endsWith("/v1/schedules") && m === "GET") return { schedules: list };
+      if (m === "PATCH") return { schedule: { ...sched, filter: b.filter, window: { ...b.window, timezone: "Asia/Kolkata" } }, cancelled: 0 };
+      return null;
+    });
+    const el = await mount("the-mail-schedules");
+    q<HTMLElement>(el, '[data-action="edit"][data-id="sch00000001"]').click();
+    set(el, "editOrder", "oldest", "change");
+    set(el, "editOlderDays", "90");
+    q<HTMLElement>(el, '[data-action="saveEdit"]').click();
+    await tick();
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.body.filter).toEqual({ min_score: 50, order: "oldest", registered_older_than_days: 90 });
+    expect(text(el)).toContain("Schedule updated.");
+  });
 });
 
 describe("<the-mail-log>", () => {

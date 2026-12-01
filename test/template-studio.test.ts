@@ -115,4 +115,38 @@ describe("<the-template-studio>", () => {
     expect(css).toContain("var(--the-primary, #4f46e5)");
     expect(css).toContain(':host([theme="dark"]');
   });
+
+  it("generates category mails in batch mode and emits the-save-batch", async () => {
+    backend({
+      "/email-template/ai-context": () => ctx,
+      "/email/ai-template": (b) => ({
+        success: true,
+        email: {
+          subject: `Subject for ${b.prompt.includes("IT, Software") ? "IT" : "Health"}`,
+          heading: "Hi {name},",
+          message: "Body for {business_name}.",
+          highlight: "Plan",
+          buttonText: "Contact",
+          buttonLink: "https://{host}/contact",
+          signoff: "Team",
+        },
+      }),
+    });
+    const el = await mount();
+    $(el, '[data-action="studioMode"][data-mode="categories"]').click();
+    $(el, '[data-action="generateBatch"]').click();
+    for (let i = 0; i < 8; i++) await tick();
+    expect(text(el)).toContain("Generated (2)");
+    expect(text(el)).toContain("cat-it-software");
+    expect(text(el)).toContain("cat-trading");
+    const batches: any[] = [];
+    el.addEventListener("the-save-batch", (e) => batches.push((e as CustomEvent).detail));
+    $(el, '[data-action="saveBatch"]').click();
+    expect(batches.length).toBe(1);
+    expect(batches[0].items.map((x: any) => [x.name, x.enable, x.overwrite])).toEqual([
+      ["cat-it-software", 1, true],
+      ["cat-trading", 1, true],
+    ]);
+    expect(text(el)).toContain("Saved 2 template(s)");
+  });
 });

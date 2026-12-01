@@ -72,11 +72,12 @@ interface State {
   freshFacets: Facets | null;
   mode: 'category' | 'one';
   oneTemplate: string;
+  categoryTemplates: Record<string, string>;
   picked: string[];
   region: string;
   city: string;
   sourceType: string;
-  registered: '' | '90' | '365';
+  registered: string;
   minScore: string;
   includeProfessionals: boolean;
   ownGapDays: string;
@@ -86,7 +87,7 @@ interface State {
   from: string;
   to: string;
   startNow: boolean;
-  leadOrder: 'fresh_split' | 'oldest' | 'score';
+  leadOrder: 'fresh_split' | 'oldest' | 'newest' | 'score';
   freshDays: string;
   previewCategory: string;
   previewHtml: string;
@@ -120,6 +121,7 @@ export class TheCampaignWizard extends TheElement<State> {
     freshFacets: null,
     mode: 'category',
     oneTemplate: '',
+    categoryTemplates: {},
     picked: [],
     region: '',
     city: '',
@@ -169,6 +171,7 @@ export class TheCampaignWizard extends TheElement<State> {
       this.set({ days });
     },
     preview: (el: HTMLElement) => this.loadPreview(el.dataset['cat']!),
+    openStudio: () => this.emit('the-open-studio', { mode: 'categories' }),
     start: () => this.start(),
     again: () => this.set({ step: 1, started: null, notice: '', error: '' }),
   };
@@ -180,8 +183,23 @@ export class TheCampaignWizard extends TheElement<State> {
   protected override async init() {
     if (this.hasAttribute('start-now')) this.state.startNow = true;
     const defOrder = this.getAttribute('default-order');
-    if (defOrder === 'oldest' || defOrder === 'score') this.state.leadOrder = defOrder;
+    if (defOrder === 'oldest' || defOrder === 'newest' || defOrder === 'score' || defOrder === 'fresh_split') {
+      this.state.leadOrder = defOrder;
+    }
     this.root.addEventListener('the-account-added', () => void this.loadProviders());
+    this.root.addEventListener('change', (ev) => {
+      const el = ev.target as HTMLSelectElement | null;
+      const cat = el?.dataset?.['catTpl'];
+      if (!cat) return;
+      const val = el.value;
+      const categoryTemplates = { ...this.state.categoryTemplates };
+      if (val) categoryTemplates[cat] = val;
+      else delete categoryTemplates[cat];
+      let picked = this.state.picked;
+      if (val && !picked.includes(cat)) picked = [...picked, cat];
+      else if (!val && picked.includes(cat)) picked = picked.filter((c) => c !== cat);
+      this.set({ categoryTemplates, picked });
+    });
     const api = this.api();
     const [t] = await Promise.all([
       api.get<{ templates: Template[] }>(`${this.endpoint()}/v1/templates`),
@@ -190,9 +208,16 @@ export class TheCampaignWizard extends TheElement<State> {
     ]);
     const templates = t.templates ?? [];
     const firstOther = templates.find((x) => !x.tpl_key.startsWith('cat-'))?.tpl_key ?? templates[0]?.tpl_key ?? '';
+    const have = new Set(templates.map((x) => x.tpl_key));
+    const categoryTemplates: Record<string, string> = {};
+    for (const c of LEAD_CATEGORIES) {
+      const k = CATEGORY_KEY[c];
+      if (k && have.has(k)) categoryTemplates[c] = k;
+    }
     this.set({
       templates,
       oneTemplate: firstOther,
+      categoryTemplates,
       mode: this.hasCategoryTemplates(templates) ? 'category' : 'one',
       // Every category that has leads, except Unclassified (its fit is unknown): untick what does not suit.
       picked: (this.state.facets?.categories ?? []).filter((r) => r.value !== UNCLASSIFIED && r.value !== '-' && r.count > 0)
@@ -211,6 +236,7 @@ export class TheCampaignWizard extends TheElement<State> {
     const f: Record<string, unknown> = {};
     if (category) f['category'] = category;
     if (s.leadOrder === 'oldest') f['order'] = 'oldest';
+    if (s.leadOrder === 'newest') f['order'] = 'newest';
     if (s.leadOrder === 'fresh_split' && pool) {
       f['pool'] = pool;
       f['fresh_days'] = Number(s.freshDays) || 30;
@@ -220,8 +246,10 @@ export class TheCampaignWizard extends TheElement<State> {
     if (s.city.trim()) f['city'] = s.city.trim();
     if (s.sourceType) f['source_type'] = s.sourceType;
     if (s.minScore.trim()) f['min_score'] = Number(s.minScore);
-    // Relative, so "last 90 days" still means the last 90 days months from now.
-    if (s.registered) f['registered_within_days'] = Number(s.registered);
+    // Relative, so "last 90 days" or "older than 90 days" still means the same months from now.
+    if (s.registered.startsWith('older:')) f['registered_older_than_days'] = Number(s.registered.slice(6));
+    else if (s.registered.startsWith('within:')) f['registered_within_days'] = Number(s.registered.slice(7));
+    else if (s.registered) f['registered_within_days'] = Number(s.registered);
     if (s.includeProfessionals) f['include_professionals'] = true;
     if (s.neverMailed) f['never_mailed'] = true;
     if (s.ownGapDays.trim() !== '') f['own_gap_days'] = Number(s.ownGapDays);
@@ -233,7 +261,7 @@ export class TheCampaignWizard extends TheElement<State> {
     const f = this.filter(undefined, pool);
     const q = new URLSearchParams();
     q.set('professionals', this.state.includeProfessionals ? 'any' : 'exclude');
-    for (const k of ['state', 'city', 'source_type', 'min_score', 'registered_within_days', 'pool', 'fresh_days']) {
+    for (const k of ['state', 'city', 'source_type', 'min_score', 'registered_within_days', 'registered_older_than_days', 'pool', 'fresh_days']) {
       if (f[k] !== undefined) q.set(k, String(f[k]));
     }
     if (withProtection) {
@@ -266,7 +294,11 @@ export class TheCampaignWizard extends TheElement<State> {
   }
 
   private templateFor(category: string): string {
-    return this.state.mode === 'one' ? this.state.oneTemplate : CATEGORY_KEY[category] ?? '';
+    if (this.state.mode === 'one') return this.state.oneTemplate;
+    const mapped = this.state.categoryTemplates[category];
+    if (mapped) return mapped;
+    const def = CATEGORY_KEY[category] ?? '';
+    return this.templateExists(def) ? def : '';
   }
 
   private templateExists(key: string) {
@@ -426,20 +458,21 @@ export class TheCampaignWizard extends TheElement<State> {
 
   private whatView(): string {
     const s = this.state;
+    const canCat = s.templates.length > 0;
     const catOk = this.hasCategoryTemplates();
     const others = Object.fromEntries(s.templates.map((t) => [t.tpl_key, `${t.name} · ${t.subject}`]));
     return `
 <div class="choice">
-  <button data-action="mode" data-mode="category" class="${s.mode === 'category' ? 'on' : ''}" ${catOk ? '' : 'disabled'}>
+  <button data-action="mode" data-mode="category" class="${s.mode === 'category' ? 'on' : ''}" ${canCat ? '' : 'disabled'}>
     <b>A mail made for each category</b> (recommended)<br><span class="muted">${
-      catOk ? 'Shops get the shop mail, schools the fee mail, transporters the freight mail.' : 'No category templates saved yet: run the template sync first.'
+      catOk ? 'Each category gets its own mail — swap any category’s template in the next step.' : canCat ? 'Pick a template for each category in the next step, or generate them in AI Studio.' : 'No templates saved yet: create or sync templates first.'
     }</span></button>
   <button data-action="mode" data-mode="one" class="${s.mode === 'one' ? 'on' : ''}">
     <b>One mail for everyone</b><br><span class="muted">The same template to every category you tick.</span></button>
 </div>
 ${s.mode === 'one'
       ? `<label>Template<select data-model="oneTemplate">${options(others, s.oneTemplate)}</select></label>`
-      : '<div class="muted">You can see each category\'s mail in step 5 before starting.</div>'}`;
+      : '<div class="muted">You can change any category’s template in step 3 and preview each mail in step 5.</div>'}`;
   }
 
   private whoView(): string {
@@ -449,7 +482,15 @@ ${s.mode === 'one'
     const missing = s.mode === 'category'
       ? (f?.categories ?? []).filter((r) => r.value !== '-' && r.count > 0 && !this.templateExists(this.templateFor(r.value)))
       : [];
-    const regs = { '': 'Any time', '90': 'Last 90 days (new businesses)', '365': 'Last 12 months' };
+    const tplOpts = Object.fromEntries(s.templates.map((t) => [t.tpl_key, `${t.name} · ${t.subject}`]));
+    const regs = {
+      '': 'Any time',
+      'older:90': 'Older than 90 days (skip brand-new)',
+      'older:180': 'Older than 6 months',
+      'older:365': 'Older than 1 year',
+      '90': 'Last 90 days (new businesses)',
+      '365': 'Last 12 months',
+    };
     const srcCount = (k: string) =>
       k ? (f?.source_types ?? []).filter((r) => r.value.toUpperCase() === k).reduce((n, r) => n + r.count, 0) : null;
     return `
@@ -460,15 +501,25 @@ ${s.mode === 'one'
         n !== null && !s.sourceType ? `<br><span class="muted">${n.toLocaleString()} leads</span>` : ''
       }</button>`;
     }).join('')}</div>
-${s.sourceType === 'MCA' && !s.registered ? '<div class="muted">MCA leads are new companies: "Registered: last 90 days" below picks the newest.</div>' : ''}
+${s.sourceType === 'MCA' && !s.registered ? '<div class="muted">MCA leads are new companies: "Older than 90 days" skips brand-new ones, or "Last 90 days" picks the newest.</div>' : ''}
 <div class="row"><b>Categories</b><span class="muted">${s.picked.length} ticked</span><span class="spread"></span>
-  <button class="link" data-action="pickAll">Tick all</button><button class="link" data-action="pickNone">Clear</button></div>
+  <button class="link" data-action="pickAll">Tick all</button><button class="link" data-action="pickNone">Clear</button>
+  ${s.mode === 'category' ? '<button class="link" data-action="openStudio">Generate category mails in AI Studio</button>' : ''}</div>
 <div class="cats">${rows.length
       ? rows.map((r) =>
         `<button data-action="pick" data-cat="${esc(r.value)}" class="${s.picked.includes(r.value) ? 'on' : ''}"><span class="box">${esc(r.value)}</span><span class="muted">${r.count.toLocaleString()}</span></button>`
       ).join('')
       : `<span class="muted">${s.busy === 'counts' ? 'Counting leads…' : 'No leads match these filters.'}</span>`}</div>
-${missing.length ? `<div class="muted">No template yet for: ${missing.map((r) => esc(r.value)).join(', ')}.</div>` : ''}
+${s.mode === 'category' && s.picked.length ? `<details class="soft"><summary style="cursor:pointer;font-weight:600">Template for each ticked category (${s.picked.length})</summary>
+  <table style="margin-top:6px"><tr><th>Category</th><th>Template</th></tr>${
+    s.picked.map((c) =>
+      `<tr><td>${esc(c)}</td><td><select data-cat-tpl="${esc(c)}">${options(tplOpts, this.templateFor(c))}</select></td></tr>`
+    ).join('')
+  }</table></details>` : ''}
+${missing.length ? `<div class="soft stack"><div class="row"><b>Categories without a template yet</b><span class="spread"></span><button class="link" data-action="openStudio">Generate in AI Studio</button></div>
+  <table>${missing.map((r) =>
+    `<tr><td>${esc(r.value)} <span class="muted">(${r.count.toLocaleString()})</span></td><td><select data-cat-tpl="${esc(r.value)}"><option value="">— pick a template to include —</option>${options(tplOpts, '')}</select></td></tr>`
+  ).join('')}</table></div>` : ''}
 <div class="grid">
   <label>State<select data-model="region"><option value="">All states</option>${
       (f?.states ?? []).filter((r) => r.value !== '-').map((r) =>
@@ -494,9 +545,10 @@ ${missing.length ? `<div class="muted">No template yet for: ${missing.map((r) =>
 <label class="row" style="align-items:center;gap:6px"><input type="checkbox" data-model="includeProfessionals" ${s.includeProfessionals ? 'checked' : ''} style="width:auto"> Also mail CAs and tax consultants</label>
 <div class="muted">Always skipped: unsubscribed and bounced addresses, and anyone who already got the same mail.</div>
 <b>Which leads to mail first</b>
-<div class="choice src">
+<div class="choice">
   <button data-action="order" data-order="oldest" class="${s.leadOrder === 'oldest' ? 'on' : ''}"><b>Oldest first</b><br><span class="muted">Earliest registrations first (best when new businesses already have a consultant).</span></button>
-  <button data-action="order" data-order="fresh_split" class="${s.leadOrder === 'fresh_split' ? 'on' : ''}"><b>Fresh leads first</b><br><span class="muted">70% new leads (newest first), 30% older (best score first).</span></button>
+  <button data-action="order" data-order="newest" class="${s.leadOrder === 'newest' ? 'on' : ''}"><b>Newest first</b><br><span class="muted">Latest registrations and arrivals first.</span></button>
+  <button data-action="order" data-order="fresh_split" class="${s.leadOrder === 'fresh_split' ? 'on' : ''}"><b>Fresh + older split</b><br><span class="muted">70% new leads (newest first), 30% older (best score first).</span></button>
   <button data-action="order" data-order="score" class="${s.leadOrder === 'score' ? 'on' : ''}"><b>Best score first</b><br><span class="muted">Highest-scoring matching leads first.</span></button>
 </div>
 ${s.leadOrder === 'fresh_split' ? `<label>A lead counts as fresh for … days (registered or added)<input type="number" min="1" max="365" data-model="freshDays" value="${esc(s.freshDays)}"></label>` : ''}
@@ -536,7 +588,7 @@ ${s.leadOrder === 'fresh_split' ? `<label>A lead counts as fresh for … days (r
       perDay ? ` · about ${perDay} a day can go out now (warm-up grows it)` : ''
     }</span></div>
 <table><tr><th>Category</th><th>Mail</th><th class="n">Match</th><th class="n">Will get</th>${split ? '<th class="n">Fresh</th>' : ''}<th></th></tr>${rows}</table>
-${split ? `<div class="muted">${tf.toLocaleString()} fresh (70% of each day, newest first) · ${(ta - tf).toLocaleString()} older (30%, best score first). New leads that arrive later are picked up every day.</div>` : s.leadOrder === 'oldest' ? '<div class="muted">Sending oldest leads first (earliest registrations). New matching leads are picked up as you work through the list.</div>' : ''}
+${split ? `<div class="muted">${tf.toLocaleString()} fresh (70% of each day, newest first) · ${(ta - tf).toLocaleString()} older (30%, best score first). New leads that arrive later are picked up every day.</div>` : s.leadOrder === 'oldest' ? '<div class="muted">Sending oldest leads first (earliest registrations). New matching leads are picked up as you work through the list.</div>' : s.leadOrder === 'newest' ? '<div class="muted">Sending newest leads first.</div>' : ''}
 ${s.previewHtml
       ? `<div><b>Subject:</b> ${esc(s.previewSubject)} <span class="muted">(sample lead)</span></div>
          <iframe sandbox="" srcdoc="${esc(s.previewHtml)}"></iframe>`
@@ -556,7 +608,7 @@ ${s.previewHtml
   <h3>${list.length ? (s.startNow ? 'Campaign started' : 'Campaign created (paused)') : 'Nothing was started'}</h3>
   ${this.errorView()}
   ${list.length ? `<div class="muted">${list.length} schedule${list.length > 1 ? 's' : ''}: ${[...new Set(list.map((x) => x.category))].map(esc).join(', ')}${
-      list.some((x) => x.pool) ? ' (fresh 70% + older 30% each)' : s.leadOrder === 'oldest' ? ' (oldest first)' : ''
+      list.some((x) => x.pool) ? ' (fresh 70% + older 30% each)' : s.leadOrder === 'oldest' ? ' (oldest first)' : s.leadOrder === 'newest' ? ' (newest first)' : ''
     }. ${
       s.startNow ? 'The first mails are planned within a minute, inside today\'s sending window (or the next sending day). Follow them in Outreach schedules and the send log.' : 'Resume them in Outreach schedules when you are ready.'
     }</div>` : ''}
