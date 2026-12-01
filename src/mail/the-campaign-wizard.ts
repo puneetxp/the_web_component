@@ -93,6 +93,7 @@ interface State {
   previewHtml: string;
   previewSubject: string;
   started: Started[] | null;
+  provisioning: boolean;
 }
 
 /** Each day's share: fresh leads 70%, the backlog 30% (filter.share weights in the_campaign). */
@@ -144,6 +145,7 @@ export class TheCampaignWizard extends TheElement<State> {
     previewHtml: '',
     previewSubject: '',
     started: null,
+    provisioning: false,
   };
 
   protected override actions = {
@@ -172,6 +174,10 @@ export class TheCampaignWizard extends TheElement<State> {
     },
     preview: (el: HTMLElement) => this.loadPreview(el.dataset['cat']!),
     openStudio: () => this.emit('the-open-studio', { mode: 'categories' }),
+    addCurated: () => {
+      this.set({ provisioning: true, error: '' });
+      this.emit('the-add-category-templates', { missing: this.missingCategorySlugs() });
+    },
     start: () => this.start(),
     again: () => this.set({ step: 1, started: null, notice: '', error: '' }),
   };
@@ -208,20 +214,74 @@ export class TheCampaignWizard extends TheElement<State> {
     ]);
     const templates = t.templates ?? [];
     const firstOther = templates.find((x) => !x.tpl_key.startsWith('cat-'))?.tpl_key ?? templates[0]?.tpl_key ?? '';
-    const have = new Set(templates.map((x) => x.tpl_key));
-    const categoryTemplates: Record<string, string> = {};
-    for (const c of LEAD_CATEGORIES) {
-      const k = CATEGORY_KEY[c];
-      if (k && have.has(k)) categoryTemplates[c] = k;
-    }
+    const categoryTemplates = this.autoMatchTemplates(templates);
+    const hasAnyCat = Object.keys(categoryTemplates).length > 0;
     this.set({
       templates,
       oneTemplate: firstOther,
       categoryTemplates,
-      mode: this.hasCategoryTemplates(templates) ? 'category' : 'one',
+      mode: hasAnyCat ? 'category' : 'one',
       // Every category that has leads, except Unclassified (its fit is unknown): untick what does not suit.
       picked: (this.state.facets?.categories ?? []).filter((r) => r.value !== UNCLASSIFIED && r.value !== '-' && r.count > 0)
         .map((r) => r.value),
+    });
+  }
+
+  /** Match each lead category to its curated template: exact cat-<slug>, custom <prefix>-<slug>, or name match. */
+  private autoMatchTemplates(templates: Template[], existing: Record<string, string> = {}): Record<string, string> {
+    const have = new Set(templates.map((x) => x.tpl_key));
+    const out: Record<string, string> = {};
+    for (const c of LEAD_CATEGORIES) {
+      if (existing[c] && have.has(existing[c])) {
+        out[c] = existing[c];
+        continue;
+      }
+      const def = CATEGORY_KEY[c];
+      if (def && have.has(def)) {
+        out[c] = def;
+        continue;
+      }
+      const slug = def ? def.replace(/^cat-/, '') : '';
+      const suffixMatch = slug
+        ? templates.find((x) => x.tpl_key === slug || x.tpl_key.endsWith('-' + slug))
+        : undefined;
+      if (suffixMatch) {
+        out[c] = suffixMatch.tpl_key;
+        continue;
+      }
+      const nameMatch = templates.find((x) => x.name.toLowerCase().includes(c.toLowerCase()));
+      if (nameMatch) out[c] = nameMatch.tpl_key;
+    }
+    return out;
+  }
+
+  private missingCategorySlugs(): string[] {
+    const have = new Set(this.state.templates.map((x) => x.tpl_key));
+    return LEAD_CATEGORIES.filter((c) => !have.has(CATEGORY_KEY[c]));
+  }
+
+  public setProvisioning(on: boolean, error = '') {
+    this.set({ provisioning: on, ...(error ? { error } : {}) });
+  }
+
+  /** Re-fetch templates from the_campaign, auto-match curated categories, and switch to category mode if found. */
+  public async reloadTemplates(autoSwitchToCategory = true) {
+    const t = await this.api().get<{ templates: Template[] }>(`${this.endpoint()}/v1/templates`);
+    const templates = t.templates ?? [];
+    const categoryTemplates = this.autoMatchTemplates(templates, this.state.categoryTemplates);
+    const hasAnyCat = Object.keys(categoryTemplates).length > 0;
+    const oneTemplate = this.state.oneTemplate ||
+      templates.find((x) => !x.tpl_key.startsWith('cat-'))?.tpl_key || templates[0]?.tpl_key || '';
+    const picked = (this.state.facets?.categories ?? [])
+      .filter((r) => r.value !== UNCLASSIFIED && r.value !== '-' && r.count > 0)
+      .map((r) => r.value)
+      .filter((c) => !!categoryTemplates[c] || (!autoSwitchToCategory && this.state.mode === 'one'));
+    this.set({
+      templates,
+      oneTemplate,
+      categoryTemplates,
+      provisioning: false,
+      ...(autoSwitchToCategory && hasAnyCat ? { mode: 'category', picked } : {}),
     });
   }
 
@@ -290,7 +350,7 @@ export class TheCampaignWizard extends TheElement<State> {
   }
 
   private hasCategoryTemplates(list = this.state.templates) {
-    return list.some((t) => t.tpl_key.startsWith('cat-'));
+    return list.some((t) => t.tpl_key.startsWith('cat-')) || Object.keys(this.state.categoryTemplates).length > 0;
   }
 
   private templateFor(category: string): string {
@@ -472,7 +532,12 @@ export class TheCampaignWizard extends TheElement<State> {
 </div>
 ${s.mode === 'one'
       ? `<label>Template<select data-model="oneTemplate">${options(others, s.oneTemplate)}</select></label>`
-      : '<div class="muted">You can change any category’s template in step 3 and preview each mail in step 5.</div>'}`;
+      : '<div class="muted">You can change any category’s template in step 3 and preview each mail in step 5.</div>'}
+${!catOk && this.hasAttribute('can-create-category-templates')
+      ? `<div class="row"><button class="primary" data-action="addCurated" ${s.provisioning ? 'disabled' : ''}>${
+          s.provisioning ? 'Creating & syncing 16 curated category templates…' : 'Create & auto-select 16 curated category templates'
+        }</button></div>`
+      : ''}`;
   }
 
   private whoView(): string {
@@ -516,7 +581,11 @@ ${s.mode === 'category' && s.picked.length ? `<details class="soft"><summary sty
       `<tr><td>${esc(c)}</td><td><select data-cat-tpl="${esc(c)}">${options(tplOpts, this.templateFor(c))}</select></td></tr>`
     ).join('')
   }</table></details>` : ''}
-${missing.length ? `<div class="soft stack"><div class="row"><b>Categories without a template yet</b><span class="spread"></span><button class="link" data-action="openStudio">Generate in AI Studio</button></div>
+${missing.length ? `<div class="soft stack"><div class="row"><b>Categories without a template yet</b><span class="spread"></span>${
+  this.hasAttribute('can-create-category-templates')
+    ? `<button class="link" data-action="addCurated" ${s.provisioning ? 'disabled' : ''}>${s.provisioning ? 'Creating…' : 'Create missing curated templates'}</button>`
+    : ''
+}<button class="link" data-action="openStudio">Generate in AI Studio</button></div>
   <table>${missing.map((r) =>
     `<tr><td>${esc(r.value)} <span class="muted">(${r.count.toLocaleString()})</span></td><td><select data-cat-tpl="${esc(r.value)}"><option value="">— pick a template to include —</option>${options(tplOpts, '')}</select></td></tr>`
   ).join('')}</table></div>` : ''}

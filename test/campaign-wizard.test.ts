@@ -188,4 +188,37 @@ describe("<the-campaign-wizard>", () => {
       ["cat-trading", "newest", 90],
     ]);
   });
+
+  it("auto-matches custom-prefixed category templates (e.g. q2-trading) and reloads after provisioning", async () => {
+    let tplList = [
+      { tpl_key: "q2-trading", name: "Q2 Trading", subject: "Stock" },
+      { tpl_key: "std-billing-intro", name: "Intro", subject: "Hi" },
+    ];
+    backend();
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (u: any, init: any = {}) => {
+      const url = new URL(String(u), "http://x");
+      if (url.pathname.endsWith("/v1/templates")) {
+        return new Response(JSON.stringify({ templates: tplList }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return origFetch(u, init);
+    }) as any;
+    const el = (await mount({ "can-create-category-templates": "" })) as any;
+    await click(el, '[data-action="next"]'); // → what (auto-selected category mode because q2-trading matched)
+    expect($(el, '[data-mode="category"]')?.classList.contains("on")).toBe(true);
+    await click(el, '[data-action="next"]'); // → who
+    // Education & Training has no template yet -> shown in missing box with Create missing curated templates button
+    const addEvents: any[] = [];
+    el.addEventListener("the-add-category-templates", (e: Event) => addEvents.push((e as CustomEvent).detail));
+    await click(el, '[data-action="addCurated"]');
+    expect(addEvents.length).toBe(1);
+    tplList = [
+      ...tplList,
+      { tpl_key: "cat-education", name: "cat-education", subject: "Fees" },
+    ];
+    await el.reloadTemplates(true);
+    await settle();
+    const cats = $$(el, '[data-action="pick"]').map((b) => [b.dataset["cat"], b.classList.contains("on")]);
+    expect(cats).toEqual([["Education & Training", true], ["Trading, Wholesale & Retail", true]]);
+  });
 });
