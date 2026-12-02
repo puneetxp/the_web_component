@@ -19,3 +19,7 @@ export { TheProductForm } from './catalog/the-product-form';
 export { TheBrandForm } from './catalog/the-brand-form';
 export { TheUnitForm } from './catalog/the-unit-form';
 export { TheAccountForm } from './catalog/the-account-form';
+export { TheWhatsappSettings } from './whatsapp/the-whatsapp-settings';
+export { TheWhatsappInbox } from './whatsapp/the-whatsapp-inbox';
+export { TheWhatsappTemplates } from './whatsapp/the-whatsapp-templates';
+export { TheWhatsappLog } from './whatsapp/the-whatsapp-log';

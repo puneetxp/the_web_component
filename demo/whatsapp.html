@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WhatsApp Web Components Demo</title>
+  <style>
+    body { margin: 0; padding: 24px 16px; background: #f8fafc; font-family: system-ui, sans-serif; }
+    main { max-width: 1100px; margin: 0 auto; display: grid; gap: 20px; --the-primary: #dc2626; --the-radius: 12px; }
+  </style>
+</head>
+<body>
+<main id="app" data-the-theme="light">
+  <h1 style="margin:0;font-size:20px;">WhatsApp Cloud API Web Components (Demo with Mock Backend)</h1>
+  <the-whatsapp-inbox id="inbox" endpoint="/api/islogin/book/1/whatsapp" poll="0" theme="light" no-dark></the-whatsapp-inbox>
+  <the-whatsapp-templates endpoint="/api/islogin/book/1/whatsapp" theme="light" no-dark></the-whatsapp-templates>
+  <the-whatsapp-log id="log" endpoint="/api/islogin/book/1/whatsapp" theme="light" no-dark></the-whatsapp-log>
+  <the-whatsapp-settings endpoint="/api/islogin/book/1/whatsapp" theme="light" no-dark></the-whatsapp-settings>
+</main>
+<script>
+(() => {
+  const messages = [
+    { id: 1, wa_id: "919876543210", received: 1, status: "received", read: 0, msg: "Hi, please send my GST invoice.", created_at: new Date(Date.now() - 3600 * 1000).toISOString() },
+    { id: 2, wa_id: "919876543210", received: 0, status: "read", read: 1, msg: "Sure! Sending INV-2026-0042 right away.", created_at: new Date(Date.now() - 1800 * 1000).toISOString() },
+    { id: 3, wa_id: "919811112222", received: 0, status: "delivered", read: 0, template_name: "invoice_ready", msg: "Template: invoice_ready", created_at: new Date(Date.now() - 7200 * 1000).toISOString() },
+  ];
+  const contacts = [
+    { wa_id: "919876543210", name: "Asha Traders", unsubscribed: 0 },
+    { wa_id: "919811112222", name: "Rahul Hardware", unsubscribed: 0 },
+  ];
+  const templates = [
+    {
+      id: "t1",
+      name: "invoice_ready",
+      status: "APPROVED",
+      category: "UTILITY",
+      language: "en",
+      components: [{ type: "BODY", text: "Hello {{1}}, your invoice {{2}} is ready." }],
+    },
+  ];
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (!url.includes("/whatsapp")) return origFetch(input, init);
+    const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
+    if (url.endsWith("/settings")) {
+      return json({
+        configured: true,
+        readable: true,
+        webhook_url: "https://example.com/api/public/whatsapp/webhook/1",
+        otp_template: "report_otp",
+        calling_enabled: true,
+        whatsapp: {
+          updated_at: new Date().toISOString(),
+          updated_by: 1,
+          fields: [
+            { key: "access_token", label: "Permanent Access Token", secret: true, set: true, hint_value: "••••9876" },
+            { key: "phone_number_id", label: "Phone Number ID", secret: false, set: true, hint_value: "100200300400" },
+            { key: "waba_id", label: "WABA ID", secret: false, set: true, hint_value: "500600700" },
+            { key: "verify_token", label: "Webhook Verify Token", secret: false, set: true, hint_value: "demo_verify_token" },
+            { key: "api_version", label: "Graph API Version", secret: false, set: true, hint_value: "v21.0", options: ["v20.0", "v21.0", "v22.0"] },
+          ],
+        },
+        telegram: {
+          updated_at: null,
+          updated_by: null,
+          fields: [
+            { key: "telegram_bot_token", label: "Telegram Bot Token", secret: true, set: false, hint_value: "" },
+            { key: "telegram_chat_id", label: "Telegram Chat ID", secret: false, set: false, hint_value: "" },
+          ],
+        },
+      });
+    }
+    if (url.includes("/messages")) return json({ configured: true, messages, contacts });
+    if (url.includes("/contacts")) return json({ contacts });
+    if (url.includes("/calls")) return json({ calls: [] });
+    if (url.includes("/templates")) return json({ success: true, data: templates });
+    if (url.includes("/send")) {
+      const body = init.body ? JSON.parse(init.body) : {};
+      const row = { id: messages.length + 1, wa_id: body.to, received: 0, status: "sent", read: 0, msg: body.msg || body.preview, created_at: new Date().toISOString() };
+      messages.push(row);
+      return json({ success: true, message: row });
+    }
+    return json({ success: true });
+  };
+})();
+</script>
+<script type="module">
+  import "../src/index.ts";
+  const inbox = document.getElementById("inbox");
+  document.getElementById("log").addEventListener("the-whatsapp-open-chat", (e) => {
+    inbox.openChat(e.detail.wa_id);
+    inbox.scrollIntoView({ behavior: "smooth" });
+  });
+</script>
+</body>
+</html>

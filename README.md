@@ -17,6 +17,10 @@ Each app only changes colours and fonts (CSS variables); behaviour stays the sam
 | `<the-brand-form>` | Create catalog brands | `{endpoint}` (`/api/islogin/brand`) |
 | `<the-unit-form>` | Create measurement units | `{endpoint}` (`/api/islogin/unit`) |
 | `<the-account-form>` | Create ledger accounts & suppliers (`Supplier / Vendor`, `Customer`, `Bank`, `Cash`, `Expense`, `Income`, `Asset`, `Stock`) with inline prerequisite creation for Company Groups, GSTNs, and Account Attributes | `{endpoint}`, `account_type`, `account_type_company`, `gstn`, `account_attribute` |
+| `<the-whatsapp-settings>` | Connect Meta WhatsApp Cloud API (token, Phone Number ID, WABA ID, webhook URL & test), voice calling toggle, Telegram alerts | `{endpoint}/settings`, `/settings/test`, `/call-settings` |
+| `<the-whatsapp-inbox>` | 2-way WhatsApp inbox & chat: search/filters, 24h window check, media attachments, approved templates, voice calls, offline queue | `{endpoint}/messages`, `/send`, `/send-media`, `/send-template`, `/read/:wa_id`, `/media/:id`, `/call/*` |
+| `<the-whatsapp-templates>` | Meta WhatsApp template builder, 1-click OTP template, review status catalog, and bulk template sender with `{{n}}` variable mapping | `{endpoint}/templates`, `/contacts`, `/send-template` |
+| `<the-whatsapp-log>` | Searchable WhatsApp messages & voice call table with filters, status legend, CSV export, bulk mark-read, and detail modal | `{endpoint}/messages`, `/calls`, `/read/:wa_id` |
 | `<editable-list>`, `<wysiwyg-bs>` | the first prototypes (root of this repo) | none |
 
 ```bash

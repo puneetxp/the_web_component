@@ -79,6 +79,15 @@ Components also expose semantic `part="..."` attributes (`card`, `header`, `fiel
 | `<the-unit-form>` | `endpoint` (`/api/islogin/unit`), `heading` | `the-unit-saved` `{ unit, payload }`, `the-cancel` |
 | `<the-account-form>` | `endpoint`, `types-endpoint`, `company-types-endpoint`, `gstns-endpoint`, `attributes-endpoint`, `preset` (`supplier`/`customer`/`bank`/`cash`/`expense`/`income`/`asset`/`stock`), `initial-name`, `heading` (with inline `+ Add` for Group, GSTN, Attribute) | `the-account-saved` `{ account, payload }`, `the-cancel` |
 
+## WhatsApp components (`src/whatsapp/`)
+
+| Component | Key Attributes | Events |
+|---|---|---|
+| `<the-whatsapp-settings>` | `endpoint` (`/api/islogin/book/:id/whatsapp`) | `the-whatsapp-settings-saved`, `the-whatsapp-tested` |
+| `<the-whatsapp-inbox>` | `endpoint`, `poll` (seconds, default `15`), `initial-wa-id` | `the-whatsapp-selected`, `the-whatsapp-sent`, `the-whatsapp-error` |
+| `<the-whatsapp-templates>` | `endpoint` | `the-whatsapp-template-created`, `the-whatsapp-template-deleted`, `the-whatsapp-bulk-done` |
+| `<the-whatsapp-log>` | `endpoint` | `the-whatsapp-open-chat` `{ wa_id }` |
+
 See `demo/catalog.html` for a live multi-theme CSS switcher across all catalog components.
 
 ## Writing a new component

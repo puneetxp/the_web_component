@@ -10,8 +10,9 @@ export class TheApi {
     private sessionHeader = 'X-Session-Id',
   ) {}
 
-  private headers(): Record<string, string> {
-    const h: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };
+  private headers(json = true): Record<string, string> {
+    const h: Record<string, string> = { accept: 'application/json' };
+    if (json) h['content-type'] = 'application/json';
     try {
       const s = localStorage.getItem(this.sessionStorageKey);
       if (s) h[this.sessionHeader] = s;
@@ -19,13 +20,31 @@ export class TheApi {
     return h;
   }
 
+  url(path: string): string {
+    return this.base.replace(/\/+$/, '') + path;
+  }
+
   async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const res = await fetch(this.base.replace(/\/+$/, '') + path, {
+    const res = await fetch(this.url(path), {
       method,
       credentials: 'include',
-      headers: this.headers(),
+      headers: this.headers(true),
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+    return this.parseResponse<T>(res);
+  }
+
+  async postForm<T>(path: string, form: FormData): Promise<T> {
+    const res = await fetch(this.url(path), {
+      method: 'POST',
+      credentials: 'include',
+      headers: this.headers(false),
+      body: form,
+    });
+    return this.parseResponse<T>(res);
+  }
+
+  private async parseResponse<T>(res: Response): Promise<T> {
     const text = await res.text();
     let data: any = null;
     try {
@@ -34,7 +53,10 @@ export class TheApi {
     if (!res.ok || (data && data.success === false)) {
       const msg = (data && (data.message || data.error)) || text.replace(/<[^>]+>/g, ' ').trim().slice(0, 200) ||
         `HTTP ${res.status}`;
-      throw new Error(msg);
+      const err = new Error(msg) as Error & { data?: any; status?: number };
+      err.data = data;
+      err.status = res.status;
+      throw err;
     }
     return data as T;
   }
