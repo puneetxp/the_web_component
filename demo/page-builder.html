@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page Builder Demo — the_web_component</title>
+  <style>
+    body { margin: 0; padding: 16px; background: #f1f5f9; font-family: system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <the-page-builder theme="light"></the-page-builder>
+  <script type="module">
+    import '../src/index.ts';
+    const pb = document.querySelector('the-page-builder');
+    pb.addEventListener('the-save', (e) => {
+      console.log('Saved site:', e.detail.site);
+    });
+  </script>
+</body>
+</html>

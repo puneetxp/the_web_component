@@ -12,3 +12,19 @@ export { TheMailAccounts } from './mail/the-mail-accounts';
 export { TheMailHealth } from './mail/the-mail-health';
 export { TheMailSchedules } from './mail/the-mail-schedules';
 export { TheMailLog } from './mail/the-mail-log';
+export { ThePageBuilder } from './page-builder/the-page-builder';
+export {
+  SECTION_CATALOG,
+  STARTER_TEMPLATES,
+  buildWhatsAppUrl,
+  createSampleSite,
+  createSection,
+  normalizeSite,
+} from './page-builder/schema';
+export {
+  SITE_CSS,
+  renderPageBody,
+  renderSectionHtml,
+  renderStandaloneHtml,
+} from './page-builder/renderer';
+
