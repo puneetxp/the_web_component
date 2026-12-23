@@ -13,9 +13,12 @@ import { define, esc, TheElement, when } from '../core/the-element';
  *   POST {endpoint}/v1/sends/retry {since?}    → {requeued, skipped, next_day}
  * "Retry failed" puts today's failed outreach mail back in the queue (after an account was fixed):
  * address problems are never retried. Account trouble is also retried by itself every 30 minutes.
+ * With the attribute can-mark-undelivered (the backend needs POST {endpoint}/v1/sends/:id/undelivered
+ * {reason, block}) a sent mail can be marked undelivered by hand, and its address blocked.
  * Only addresses blocked by hand ("manual") can be unblocked here: unsubscribes, complaints and
  * bounces stay blocked (the law and the providers both expect that).
- * Events: the-unblocked {email}, the-retried {requeued, skipped, next_day}.
+ * Events: the-unblocked {email}, the-retried {requeued, skipped, next_day},
+ * the-undelivered {id, email, blocked}.
  */
 
 interface Send {
@@ -53,12 +56,16 @@ interface State {
   events: EventRow[] | null;
   blocked: Block[] | null;
   expandedSendId: string;
+  /** Send being marked undelivered, and the form. */
+  marking: string;
+  markReason: string;
+  markBlock: boolean;
   error: string;
   notice: string;
   busy: boolean;
 }
 
-const STATUS: Record<string, string> = { '': 'All', queued: 'Queued', sent: 'Sent', failed: 'Failed', bounced: 'Bounced' };
+const STATUS: Record<string, string> = { '': 'All', queued: 'Queued', sent: 'Sent', failed: 'Failed', bounced: 'Undelivered (bounced)' };
 const EVENTS: Record<string, string> = {
   '': 'All',
   delivered: 'Delivered',
@@ -66,6 +73,10 @@ const EVENTS: Record<string, string> = {
   click: 'Clicked',
   hard_bounce: 'Hard bounce',
   soft_bounce: 'Soft bounce',
+  blocked: 'Refused (limit, spam filter, policy)',
+  undelivered: 'Marked undelivered',
+  replied: 'Replied',
+  auto_reply: 'Automatic reply',
   spam: 'Complaint',
   unsubscribed: 'Unsubscribed',
   alert: 'Alerts',
@@ -88,6 +99,9 @@ export class TheMailLog extends TheElement<State> {
     events: null,
     blocked: null,
     expandedSendId: '',
+    marking: '',
+    markReason: '',
+    markBlock: false,
     error: '',
     notice: '',
     busy: false,
@@ -106,7 +120,35 @@ export class TheMailLog extends TheElement<State> {
     },
     unblock: (el: HTMLElement) => this.unblock(el.dataset['email']!),
     retry: () => this.retry(),
+    mark: (el: HTMLElement) =>
+      this.set({ marking: this.state.marking === el.dataset['id'] ? '' : el.dataset['id']!, markReason: '', markBlock: false, error: '' }),
+    saveMark: () => this.saveMark(),
   };
+
+  private async saveMark() {
+    const s = this.state;
+    const x = s.sends?.find((m) => m.id === s.marking);
+    if (!x) return;
+    this.set({ busy: true, error: '', notice: '' });
+    const r = await this.api().post<{ blocked: boolean }>(`${this.endpoint()}/v1/sends/${encodeURIComponent(x.id)}/undelivered`, {
+      ...(s.markReason.trim() ? { reason: s.markReason.trim() } : {}),
+      block: s.markBlock,
+    });
+    this.emit('the-undelivered', { id: x.id, email: x.email, blocked: r.blocked });
+    this.state.marking = '';
+    await this.load();
+    this.set({ notice: `Mail to ${x.email} marked undelivered${r.blocked ? ', and the address is blocked' : ''}.` });
+  }
+
+  private markRow(x: Send): string {
+    const s = this.state;
+    if (s.marking !== x.id) return '';
+    return `<tr class="detail-row"><td colspan="6"><div class="row">
+      <label class="spread">Why (optional)<input data-model="markReason" maxlength="300" value="${esc(s.markReason)}" placeholder="e.g. they say it never came"></label>
+      <label class="row" style="flex-direction:row"><input type="checkbox" data-model="markBlock" ${s.markBlock ? 'checked' : ''} style="width:auto"> Also stop mailing this address</label>
+      <button class="primary" data-action="saveMark" ${s.busy ? 'disabled' : ''}>Mark undelivered</button>
+      <button data-action="mark" data-id="${esc(x.id)}">Cancel</button></div></td></tr>`;
+  }
 
   /** Today's failed outreach back into the queue. */
   private async retry() {
@@ -304,9 +346,11 @@ export class TheMailLog extends TheElement<State> {
       list.map((x) => {
         const isOpen = this.state.expandedSendId === x.id;
         return `<tr><td>${esc(when(x.status === 'queued' && x.due_at ? x.due_at : x.created_at))}</td><td>${esc(x.email)}</td>
-          <td>${esc(x.template_key)}</td><td class="st-${esc(x.status)}">${esc(x.status)}${trackBadges(x)}${x.error ? `<div class="muted">${esc(x.error)}</div>` : ''}</td>
+          <td>${esc(x.template_key)}</td><td class="st-${esc(x.status)}">${x.status === 'bounced' ? 'undelivered' : esc(x.status)}${trackBadges(x)}${x.error ? `<div class="muted">${esc(x.error)}</div>` : ''}</td>
           <td class="muted">${x.schedule_id ? 'scheduled' : esc(x.purpose)}</td>
-          <td><button class="link" data-action="toggleSend" data-id="${esc(x.id)}">${isOpen ? 'Hide' : 'Timeline'}</button></td></tr>${detailRow(x)}`;
+          <td><button class="link" data-action="toggleSend" data-id="${esc(x.id)}">${isOpen ? 'Hide' : 'Timeline'}</button>${
+          x.status === 'sent' && this.hasAttribute('can-mark-undelivered') ? `<button class="link" data-action="mark" data-id="${esc(x.id)}">Undelivered?</button>` : ''
+        }</td></tr>${this.markRow(x)}${detailRow(x)}`;
       }).join('')
     }</tbody></table></div>`;
   }
