@@ -313,6 +313,11 @@ window.fetch = async (input, init = {}) => {
     if (cancelled) s.today.queued = 0;
     return json({ schedule: s, cancelled });
   }
+  if (/^\/v1\/sends\/[^/]+\/content$/.test(path)) {
+    const s = sends.find((x) => x.id === path.split("/")[3]);
+    return json({ id: s.id, to: s.email, status: s.status, exact: s.status !== "queued", subject: "GST registration in 7 days",
+      html: '<div style="font:15px Arial;padding:20px"><h2 style="color:#4338ca">Hello Rahul</h2><p>We file GST for shops in <b>Pune</b>.</p><p><a href="https://example.com" style="background:#4338ca;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none">Book a call</a></p><p style="font-size:12px;color:#777"><a href="#">unsubscribe here</a></p></div>' });
+  }
   if (path === "/v1/sends") {
     return json({ sends: sends.filter((s) => (!email || s.email === email) && (!q.get("status") || s.status === q.get("status"))) });
   }
