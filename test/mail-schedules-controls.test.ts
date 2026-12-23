@@ -223,3 +223,31 @@ describe("<the-mail-log can-mark-undelivered>", () => {
     expect(q(await log(false), '[data-action="mark"]')).toBeNull();
   });
 });
+
+describe("can-view-content", () => {
+  const mail = { id: "m1", email: "a@co.in", template_key: "t", status: "sent", error: null, provider_id: "p", purpose: "marketing", schedule_id: "x", due_at: null, created_at: "2026-11-23T05:00:00Z" };
+  const open = async (attr: boolean, exact = true) => {
+    backend((u: URL) => u.pathname.endsWith("/content") ? { subject: "Hi <b>", html: '<p title="q">Body</p><script>1</script>', exact, status: "sent" }
+      : u.pathname.endsWith("/v1/sends") ? { sends: [mail] } : { events: [] });
+    document.body.innerHTML = `<the-mail-log api="https://app.test" ${attr ? "can-view-content" : ""}></the-mail-log>`;
+    await tick();
+    return document.querySelector("the-mail-log")!;
+  };
+  it("shows subject and body in a frame that can run nothing", async () => {
+    const el = await open(true);
+    await click(el, '[data-action="content"]');
+    const f = q<HTMLIFrameElement>(el, "iframe");
+    expect(f.getAttribute("sandbox")).toBe("");
+    expect(f.getAttribute("srcdoc")).toContain('<base target="_blank"><p title="q">Body</p>');
+    expect(text(el)).toContain("Hi <b>");
+    expect(text(el)).not.toContain("No copy of this mail");
+    await click(el, '[data-action="content"]');
+    expect(q(el, "iframe")).toBeNull();
+  });
+  it("says when it is not the exact mail, and stays away unless asked for", async () => {
+    const el = await open(true, false);
+    await click(el, '[data-action="content"]');
+    expect(text(el)).toContain("No copy of this mail was kept");
+    expect(q(await open(false), '[data-action="content"]')).toBeNull();
+  });
+});

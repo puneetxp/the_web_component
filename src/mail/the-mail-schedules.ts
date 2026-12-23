@@ -1,4 +1,5 @@
 import { define, esc, localDate, options, TheElement } from '../core/the-element';
+import { type MailContent, mailContentView } from './mail-content';
 
 /**
  * <the-mail-schedules api="https://intaxing.in" endpoint="/api/isuper/email-template/campaign">
@@ -23,6 +24,8 @@ import { define, esc, localDate, options, TheElement } from '../core/the-element
  *   PATCH {endpoint}/v1/schedules/:id    {followups}: what happens after a lead opens, or doesn't
  *   GET | PATCH {endpoint}/v1/limits     {daily_cap, total_cap, plan_now}
  *   GET   {endpoint}/v1/health           what the accounts' warm-up allows today
+ * With the attribute can-view-content (GET {endpoint}/v1/sends/:id/content) the listed sends can be opened
+ * to see what each mail said.
  * Events: the-schedule-created {id, template}, the-schedule-changed {id, status, cancelled},
  *   the-schedule-deleted {id, cancelled}, the-schedules-loaded {total, active, paused},
  *   the-limits-changed {daily_cap, total_cap}.
@@ -70,6 +73,7 @@ interface Schedule {
   engagement?: { followups: number; retries?: number; open_mails: number } | null;
 }
 interface Send {
+  id: string;
   email: string;
   status: string;
   created_at: string;
@@ -98,6 +102,10 @@ interface State {
   /** Schedule whose sends are shown, and the sends loaded per schedule. */
   open: string;
   sends: Record<string, Send[]>;
+  /** Send whose content is shown (attribute can-view-content). */
+  viewing: string;
+  content: MailContent | null;
+  contentError: string;
   /** Schedules whose sends are all loaded. */
   ended: Record<string, boolean>;
   facets: Facets | null;
@@ -188,6 +196,9 @@ export class TheMailSchedules extends TheElement<State> {
     templates: [],
     open: '',
     sends: {},
+    viewing: '',
+    content: null,
+    contentError: '',
     ended: {},
     facets: null,
     error: '',
@@ -268,6 +279,7 @@ export class TheMailSchedules extends TheElement<State> {
     resume: (el: HTMLElement) => this.status(el.dataset['id']!, 'active'),
     reload: () => this.load(),
     sends: (el: HTMLElement) => this.toggleSends(el.dataset['id']!),
+    content: (el: HTMLElement) => this.viewContent(el.dataset['id']!),
     edit: (el: HTMLElement) => this.openEdit(el.dataset['id']!),
     cancelEdit: () => this.set({ editingId: '' }),
     editDay: (el: HTMLElement) => {
@@ -928,17 +940,33 @@ export class TheMailSchedules extends TheElement<State> {
     return parts.join(' · ') || 'all leads';
   }
 
+  /** Shows what one mail said; again hides it. */
+  private async viewContent(id: string) {
+    if (this.state.viewing === id) return this.set({ viewing: '' });
+    this.set({ viewing: id, content: null, contentError: '' });
+    try {
+      const c = await this.api().get<MailContent>(`${this.endpoint()}/v1/sends/${encodeURIComponent(id)}/content`);
+      if (this.state.viewing === id) this.set({ content: c });
+    } catch (e) {
+      if (this.state.viewing === id) this.set({ contentError: (e as Error).message || 'The mail could not be loaded' });
+    }
+  }
+
   private sendsView(x: Schedule): string {
     if (this.state.open !== x.id) return '';
     if (this.state.busy === 'sends:' + x.id) return '<div class="sends muted">Loading sends…</div>';
     const list = this.state.sends[x.id] ?? [];
     if (!list.length) return '<div class="sends muted">Nothing sent yet.</div>';
     const cls = (st: string) => (st === 'sent' ? 'good' : st === 'queued' ? 'muted' : 'bad');
-    return `<div class="sends"><table><tr><th>When</th><th>To</th><th>Status</th></tr>${
+    const canView = this.hasAttribute('can-view-content');
+    const viewing = canView && list.some((s) => s.id === this.state.viewing);
+    return `<div class="sends"${viewing ? ' style="max-height:none"' : ''}><table><tr><th>When</th><th>To</th><th>Status</th>${canView ? '<th></th>' : ''}</tr>${
       list.map((s) =>
         `<tr><td>${esc(new Date(s.updated_at || s.created_at).toLocaleString())}</td><td>${esc(s.email)}</td><td class="${cls(s.status)}">${esc(s.status)}${
           s.error ? ` <span class="muted">${esc(s.error)}</span>` : ''
-        }</td></tr>`
+        }</td>${canView ? `<td><button class="link" data-action="content" data-id="${esc(s.id)}">${this.state.viewing === s.id ? 'Close mail' : 'View mail'}</button></td>` : ''}</tr>${
+          canView && this.state.viewing === s.id ? `<tr><td colspan="4">${mailContentView(this.state.content, this.state.contentError)}</td></tr>` : ''
+        }`
       ).join('')
     }</table>${
       this.state.ended[x.id]

@@ -1,4 +1,5 @@
 import { define, esc, TheElement, when } from '../core/the-element';
+import { type MailContent, mailContentView } from './mail-content';
 
 /**
  * <the-mail-log api="https://intaxing.in" endpoint="/api/isuper/email-template/campaign">
@@ -15,6 +16,8 @@ import { define, esc, TheElement, when } from '../core/the-element';
  * address problems are never retried. Account trouble is also retried by itself every 30 minutes.
  * With the attribute can-mark-undelivered (the backend needs POST {endpoint}/v1/sends/:id/undelivered
  * {reason, block}) a sent mail can be marked undelivered by hand, and its address blocked.
+ * With the attribute can-view-content (GET {endpoint}/v1/sends/:id/content → {subject, html, exact})
+ * each mail can be opened to see what it said.
  * Only addresses blocked by hand ("manual") can be unblocked here: unsubscribes, complaints and
  * bounces stay blocked (the law and the providers both expect that).
  * Events: the-unblocked {email}, the-retried {requeued, skipped, next_day},
@@ -56,6 +59,10 @@ interface State {
   events: EventRow[] | null;
   blocked: Block[] | null;
   expandedSendId: string;
+  /** Send whose content is shown (attribute can-view-content). */
+  viewing: string;
+  content: MailContent | null;
+  contentError: string;
   /** Send being marked undelivered, and the form. */
   marking: string;
   markReason: string;
@@ -99,6 +106,9 @@ export class TheMailLog extends TheElement<State> {
     events: null,
     blocked: null,
     expandedSendId: '',
+    viewing: '',
+    content: null,
+    contentError: '',
     marking: '',
     markReason: '',
     markBlock: false,
@@ -123,7 +133,20 @@ export class TheMailLog extends TheElement<State> {
     mark: (el: HTMLElement) =>
       this.set({ marking: this.state.marking === el.dataset['id'] ? '' : el.dataset['id']!, markReason: '', markBlock: false, error: '' }),
     saveMark: () => this.saveMark(),
+    content: (el: HTMLElement) => this.viewContent(el.dataset['id']!),
   };
+
+  /** Shows what one mail said; again hides it. */
+  private async viewContent(id: string) {
+    if (this.state.viewing === id) return this.set({ viewing: '' });
+    this.set({ viewing: id, content: null, contentError: '' });
+    try {
+      const c = await this.api().get<MailContent>(`${this.endpoint()}/v1/sends/${encodeURIComponent(id)}/content`);
+      if (this.state.viewing === id) this.set({ content: c });
+    } catch (e) {
+      if (this.state.viewing === id) this.set({ contentError: (e as Error).message || 'The mail could not be loaded' });
+    }
+  }
 
   private async saveMark() {
     const s = this.state;
@@ -349,8 +372,12 @@ export class TheMailLog extends TheElement<State> {
           <td>${esc(x.template_key)}</td><td class="st-${esc(x.status)}">${x.status === 'bounced' ? 'undelivered' : esc(x.status)}${trackBadges(x)}${x.error ? `<div class="muted">${esc(x.error)}</div>` : ''}</td>
           <td class="muted">${x.schedule_id ? 'scheduled' : esc(x.purpose)}</td>
           <td><button class="link" data-action="toggleSend" data-id="${esc(x.id)}">${isOpen ? 'Hide' : 'Timeline'}</button>${
+          this.hasAttribute('can-view-content') ? `<button class="link" data-action="content" data-id="${esc(x.id)}">${this.state.viewing === x.id ? 'Close mail' : 'View mail'}</button>` : ''
+        }${
           x.status === 'sent' && this.hasAttribute('can-mark-undelivered') ? `<button class="link" data-action="mark" data-id="${esc(x.id)}">Undelivered?</button>` : ''
-        }</td></tr>${this.markRow(x)}${detailRow(x)}`;
+        }</td></tr>${this.markRow(x)}${
+          this.state.viewing === x.id ? `<tr class="detail-row"><td colspan="6" style="white-space:normal">${mailContentView(this.state.content, this.state.contentError)}</td></tr>` : ''
+        }${detailRow(x)}`;
       }).join('')
     }</tbody></table></div>`;
   }
