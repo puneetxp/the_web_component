@@ -173,7 +173,19 @@ const savedTemplates = [
 const schedules = [
   { id: "sch00000001", template_key: "std-billing-intro", status: "active", start_date: "2026-11-23", reserve: 40, filter: { min_score: 50 },
     window: { days: [1, 2, 3, 4, 5, 6], from: "09:00", to: "19:00", timezone: "Asia/Kolkata" },
-    today: { date: "2026-11-23", planned: 60, queued: 38, sent: 21, failed: 1, next_send: new Date(Date.now() + 9 * 60e3).toISOString() } },
+    today: { date: "2026-11-23", planned: 60, queued: 38, sent: 21, failed: 1, next_send: new Date(Date.now() + 9 * 60e3).toISOString() },
+    totals: { sent: 840, queued: 38, failed: 3, bounced: 9 }, left: 2210, responses: { opened: 212, clicked: 31, replied: 14, unsubscribed: 6, spam: 0 },
+    followups: { steps: [{ template: "services", after_days: 3, when: "opened" }], retry: null, on_open: null, share: 50 }, engagement: { followups: 40, retries: 0, open_mails: 0 } },
+  { id: "sch00000002", template_key: "services", status: "paused", start_date: "2026-11-25", reserve: 40, filter: { category: "Retail & Shops", max_per_day: 60 },
+    window: { days: [1, 2, 3, 4, 5], from: "10:00", to: "17:00", timezone: "Asia/Kolkata" },
+    today: { date: "2026-11-23", planned: 0, queued: 0, sent: 0, failed: 0, next_send: null },
+    totals: { sent: 120, queued: 0, failed: 0, bounced: 2 }, left: 520, responses: { opened: 25, clicked: 0, replied: 1, unsubscribed: 1, spam: 0 }, followups: null },
+];
+const limits = { daily_cap: 250, total_cap: 300, max_daily_cap: 5000, max_total_cap: 1500, today: { sent: 45, remaining: 205 } };
+const responses = [
+  { email: "rahul@shop.in", kind: "replied", at: new Date(Date.now() - 20 * 60e3).toISOString(), times: 1 },
+  { email: "rahul@shop.in", kind: "opened", at: new Date(Date.now() - 30 * 60e3).toISOString(), times: 3 },
+  { email: "nomail@co.in", kind: "unsubscribed", at: new Date(Date.now() - 3 * 86400e3).toISOString(), times: 1 },
 ];
 const sends = [
   { id: "s1", email: "rahul@shop.in", template_key: "services", status: "sent", error: null, provider_id: "p1", purpose: "marketing", schedule_id: "sch00000001",
@@ -263,19 +275,41 @@ window.fetch = async (input, init = {}) => {
       return json({ ok: true });
     }
   }
-  if (path === "/v1/schedules" && method === "GET") return json({ schedules });
+  if (path === "/v1/schedules" && method === "GET") {
+    return json({ schedules: q.get("counts") === "0" ? schedules.map((s) => ({ ...s, left: null, responses: null })) : schedules });
+  }
+  if (path === "/v1/limits") {
+    if (method === "PATCH") {
+      if (body.daily_cap > limits.max_daily_cap) return json({ error: "unprocessable", message: `daily_cap must be 0 to ${limits.max_daily_cap}` }, 422);
+      Object.assign(limits, { daily_cap: body.daily_cap, total_cap: body.total_cap });
+      limits.today.remaining = Math.max(0, limits.daily_cap - limits.today.sent);
+    }
+    return json({ limits });
+  }
+  if (/^\/v1\/schedules\/\w+\/responses$/.test(path)) {
+    return json({ responses: responses.filter((x) => !q.get("kind") || x.kind === q.get("kind")) });
+  }
   if (path === "/v1/schedules" && method === "POST") {
     if (!body.window?.days?.length) return json({ error: "unprocessable", message: "window.days: ISO weekdays" }, 422);
     const s = { id: "sch0000000" + (schedules.length + 1), template_key: body.template, status: "active", start_date: body.start_date, reserve: body.reserve,
-      filter: body.filter, window: { ...body.window, timezone: "Asia/Kolkata" }, today: { date: body.start_date, planned: 0, queued: 0, sent: 0, failed: 0, next_send: null } };
+      filter: body.filter, window: { ...body.window, timezone: "Asia/Kolkata" }, today: { date: body.start_date, planned: 0, queued: 0, sent: 0, failed: 0, next_send: null },
+      totals: { sent: 0, queued: 0, failed: 0, bounced: 0 }, left: 900, responses: { opened: 0, clicked: 0, replied: 0, unsubscribed: 0, spam: 0 }, followups: null };
     schedules.push(s);
     return json({ schedule: s }, 201);
   }
   const sm = /^\/v1\/schedules\/(\w+)$/.exec(path);
+  if (sm && method === "GET") return json({ schedule: schedules.find((x) => x.id === sm[1]) });
+  if (sm && method === "DELETE") {
+    const [gone] = schedules.splice(schedules.findIndex((x) => x.id === sm[1]), 1);
+    return json({ ok: true, cancelled: gone.today.queued });
+  }
   if (sm && method === "PATCH") {
     const s = schedules.find((x) => x.id === sm[1]);
     const cancelled = body.status === "paused" ? s.today.queued : 0;
-    s.status = body.status;
+    if (body.status) s.status = body.status;
+    if (body.filter) s.filter = body.filter;
+    if (body.followups !== undefined) s.followups = body.followups;
+    if (body.window) Object.assign(s.window, body.window);
     if (cancelled) s.today.queued = 0;
     return json({ schedule: s, cancelled });
   }
